@@ -1,10 +1,10 @@
-import { readFileSync, realpathSync, writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 
-import { isInside } from '@nera-static/plugin-utils/urls'
 import stylelint from 'stylelint'
 
 import { ALWAYS_IGNORED } from '../eslint/config.js'
+import { listFiles } from '../eslint/files.js'
 import { repoFile } from '../repo-files.js'
 import { CSS_PREFIX, OWN_IDS, createStylelintConfig } from '../stylelint/config.js'
 
@@ -17,8 +17,10 @@ export const CSS_PARSE_ERROR = OWN_IDS.CssSyntaxError.id
 /**
  * The CSS check: stylelint with the shipped config. A repo's own stylelint config and
  * `.stylelintignore` are never read; `.gitignore`, `ALWAYS_IGNORED` and `nera-stan.ignores`
- * apply. A file whose real path lies outside the repo (a symlink out of it) is neither
- * reported nor fixed. Every rule id carries the `css/` prefix (D4).
+ * apply. The files come from `listFiles`, as for every other check: stylelint's own glob
+ * walks into ignored folders and follows a symlink loop there until the path is too long.
+ * A file whose real path lies outside the repo (a symlink out of it) is neither reported
+ * nor fixed. Every rule id carries the `css/` prefix (D4).
  */
 export const cssCheck = Object.freeze({
     name: 'css',
@@ -52,18 +54,16 @@ export const cssCheck = Object.freeze({
             ignorePath: path.join(root, '.gitignore'),
             ignorePattern: [...ALWAYS_IGNORED, ...settings.ignores],
         }
-        const realRoot = realpathSync(root)
-        const found = (await stylelint.lint({ ...options, files: CSS_FILES, allowEmptyInput: true })).results
-            .filter((result) => isInside(realRoot, realpathSync(result.source), { self: false }))
-
         const findings = []
-        for (const result of found) {
-            const file = repoFile(root, result.source)
-            const fixed = await fixedSource(result.source, options)
+        for (const source of await listFiles({ root, settings }, CSS_FILES)) {
+            const file = repoFile(root, source)
+            const fixed = await fixedSource(source, options)
             if (fix && fixed.code !== fixed.original) {
-                writeFileSync(result.source, fixed.code)
+                writeFileSync(source, fixed.code)
             }
-            const warnings = fix ? fixed.warnings : markFixable(result.warnings, fixed.warnings)
+            const warnings = fix
+                ? fixed.warnings
+                : markFixable(await checkedSource(fixed.original, source, options), fixed.warnings)
             findings.push(...warnings.map((warning) => ({
                 file,
                 line: warning.line ?? 1,
@@ -78,6 +78,12 @@ export const cssCheck = Object.freeze({
         return { findings }
     },
 })
+
+/** Lint a file's text as it is: the warnings. */
+async function checkedSource(code, file, options) {
+    const { results: [result] } = await stylelint.lint({ ...options, code, codeFilename: file })
+    return result.warnings
+}
 
 /**
  * Lint a file's text with `fix` on, in memory: the fixed text and the warnings left after it.

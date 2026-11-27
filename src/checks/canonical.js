@@ -49,6 +49,8 @@ export const WILDCARD = '{{any}}'
 /** The module the vitest preset comes from, and its export (3-tests §4.2). */
 const PRESET_MODULE = '@nera-static/test-utils/vitest'
 const PRESET = 'neraConfig'
+/** The package that ships the preset; its own config imports the preset from its source. */
+const TEST_UTILS = '@nera-static/test-utils'
 const VITEST_CONFIG = 'vitest.config.js'
 const PACKAGE = 'package.json'
 const INSTALLED = 'node_modules/@nera-static/stan/canonical'
@@ -101,7 +103,7 @@ export const canonicalCheck = Object.freeze({
         const fixFiles = fix && active(CANONICAL_RULES.canonicalFile)
 
         const findings = files.flatMap((entry) => (entry.file === VITEST_CONFIG
-            ? vitestConfig(root, fixFiles)
+            ? vitestConfig(root, pkg, fixFiles)
             : canonicalFile(root, entry, settings.variants[entry.file], fixFiles)))
         if (!site) {
             findings.push(...testScripts(root, fix && active(CANONICAL_RULES.testScripts)))
@@ -192,7 +194,7 @@ function lineMatches(expected, actual) {
  * `structure/canonical-file` for `vitest.config.js`: it builds the config with the test-utils
  * preset, `export default neraConfig()` with at most one object of the repo's own options.
  */
-function vitestConfig(root, fix) {
+function vitestConfig(root, pkg, fix) {
     const rule = CANONICAL_RULES.canonicalFile
     const file = VITEST_CONFIG
     const source = readText(root, file)
@@ -214,8 +216,9 @@ function vitestConfig(root, fix) {
             `(${error.message}): fix it, then build the config with ${preset}` }]
     }
 
+    const modules = presetModules(pkg)
     const local = ast.body
-        .filter((node) => node.type === 'ImportDeclaration' && node.source.value === PRESET_MODULE)
+        .filter((node) => node.type === 'ImportDeclaration' && modules.includes(moduleId(node.source.value)))
         .flatMap((node) => node.specifiers)
         .find((specifier) => specifier.type === 'ImportSpecifier' && specifier.imported.name === PRESET)?.local.name
     const exported = ast.body.find((node) => node.type === 'ExportDefaultDeclaration')
@@ -234,6 +237,22 @@ function vitestConfig(root, fix) {
         message: `the config does not use the test-utils preset: write ${preset}, passing only the options ` +
             `the repo needs (each with a comment why) as one object, e.g. ${PRESET}({ testTimeout: 30000 })`,
     }]
+}
+
+/**
+ * The modules a `vitest.config.js` may import the preset from: the test-utils subpath, and in
+ * test-utils itself the file its `./vitest` export names, since a package cannot install itself.
+ */
+function presetModules(pkg) {
+    const own = pkg.name === TEST_UTILS && isPlainObject(pkg.exports) && typeof pkg.exports['./vitest'] === 'string'
+        ? [moduleId(pkg.exports['./vitest'])]
+        : []
+    return [PRESET_MODULE, ...own]
+}
+
+/** A module specifier with a relative path written one way: `./src/x.js` and `./src/../src/x.js` alike. */
+function moduleId(specifier) {
+    return specifier.startsWith('.') ? `./${path.posix.normalize(specifier)}` : specifier
 }
 
 /**
@@ -382,5 +401,8 @@ function lineCount(text) {
 }
 
 function quoted(line) {
-    return line === undefined ? 'the end of the file' : JSON.stringify(line)
+    if (line === undefined) {
+        return 'the end of the file'
+    }
+    return line.trim() === '' ? 'an empty line' : JSON.stringify(line)
 }

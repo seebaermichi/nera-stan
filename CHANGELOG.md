@@ -5,6 +5,22 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.0] - 2026-11-28
+
+### Added
+
+-   A CSS check: stylelint with one shipped configuration (`stylelint-config-standard`, `@stylistic` with indent 4 and single quotes, a BEM `selector-class-pattern` that also allows highlight.js's classes, and a `custom-property-pattern` for `--theme-*`, a plugin's `--nera-<name>-*` and a theme's own prefix). Eight rules of taste or of doubtful results are switched off. Rule ids carry the `css/` prefix, plus `css/parse-error`, `css/needless-disable` and `css/descriptionless-disable`. `--fix` applies stylelint's fixes.
+-   A Pug check: `pug/syntax` (every template lexes and parses, without following includes), `pug/indent`, `pug/no-tabs`, `pug/quotes` and `pug/class-pattern`. Nothing is fixed.
+-   Structure checks per repo kind: `structure/package-key-order`, `structure/engines`, `structure/plugin-utils-range`, `structure/changelog-in-files`, `structure/npm-pkg-fix`, `structure/plugin-tree`, `structure/theme-tree`, `structure/starter-tree`, `structure/readme-badges`, `structure/readme-outline`, `structure/changelog-format`, `structure/license`, `structure/canonical-file`, `structure/test-scripts` and `structure/test-layout`. `--fix` reorders `package.json`, adds `CHANGELOG.md` to `files`, writes the `npm pkg fix` forms, the test scripts and a missing or differing canonical file.
+-   The canonical files ship in the package under `canonical/`: `.editorconfig`, `vitest.config.js`, `.husky/pre-push`, `test.yml`, `publish.yml`, `dependabot.yml` and `FUNDING.yml`, plus the variants `image-cache`, `windows-smoke`, `dist-check`, `validate-templates`, `desktop-release` and `chokidar-major`, whose open parts are written `{{any}}`.
+-   The exception keys `nera-stan.variants` (canonical file → variant name) and `nera-stan.skip` (rule id → reason) next to `nera-stan.ignores`. An unknown key, file, variant or rule id, or a skip without a reason, is exit code 2.
+-   The stylelint config for editors: `export { default } from '@nera-static/stan/stylelint'`.
+
+### Changed
+
+-   The checks run one after the other and their findings merge into the one report, sorted by file, line and column. A new rule fails a repo that already runs nera-stan; this ships as a minor because no repo but nera-stan itself depends on it yet.
+-   The README documents every rule family, the `nera-stan` keys with their allowed values, the canonical files and their variants.
+
 ## [1.0.1] - 2026-11-27
 
 ### Changed

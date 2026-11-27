@@ -236,6 +236,19 @@ describe('files and settings', () => {
         ])
     })
 
+    it('never walks into an ignored folder, so a symlink loop there ends no run', async () => {
+        write('.gitignore', '/vendor\n')
+        // Like a Composer path repository: vendor/ links out of the repo, to a folder that links back to
+        // itself. The long name makes the path too long before the kernel counts too many symlinks.
+        const deep = path.join(elsewhere, 'a'.repeat(100))
+        mkdirSync(deep)
+        symlinkSync(elsewhere, path.join(deep, 'vendor'))
+        mkdirSync(path.join(root, 'vendor'))
+        symlinkSync(elsewhere, path.join(root, 'vendor', 'package'))
+        write('assets/a.css', css('.Bad'))
+        expect((await report()).lines).toEqual(['assets/a.css:1 css/selector-class-pattern'])
+    })
+
     it('reads neither the repo\'s stylelint config nor its .stylelintignore', async () => {
         write('.stylelintrc.json', JSON.stringify({ rules: { 'selector-class-pattern': null } }))
         write('stylelint.config.js', 'export default { rules: { \'selector-class-pattern\': null } }\n')

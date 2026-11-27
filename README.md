@@ -3,7 +3,7 @@
 [![Test](https://github.com/seebaermichi/nera-stan/actions/workflows/test.yml/badge.svg)](https://github.com/seebaermichi/nera-stan/actions/workflows/test.yml)
 [![npm version](https://img.shields.io/npm/v/@nera-static/stan)](https://www.npmjs.com/package/@nera-static/stan)
 
-The handwriting check of a [Nera](https://github.com/seebaermichi/nera) repo. `nera-stan` lints a plugin, theme, starter, the core, a tool or a site with one shipped ESLint configuration and the Nera rules. It reports every finding in one line format and ends with one exit code, so `npm run lint` fails in CI and in the `pre-push` hook on anything that breaks the fleet's style.
+The handwriting check of a [Nera](https://github.com/seebaermichi/nera) repo. `nera-stan` checks a plugin, theme, starter, the core, a tool or a site: its code with one shipped ESLint configuration and the Nera rules, its CSS with one shipped stylelint configuration, its Pug templates, and its structure for the repo's kind. It reports every finding in one line format and ends with one exit code, so `npm run lint` fails in CI and in the `pre-push` hook on anything that breaks the fleet's style.
 
 📖 **Documentation:** [nera.js.org](https://nera.js.org), with the style guide at [nera.js.org/docs/style-guide/](https://nera.js.org/docs/style-guide/)
 
@@ -11,13 +11,14 @@ The handwriting check of a [Nera](https://github.com/seebaermichi/nera) repo. `n
 
 -   One ESLint flat config for every Nera repo: `@eslint/js` recommended, the `globals` presets and the fleet's formatting through `@stylistic`
 -   Eight Nera rules: no local copies of `@nera-static/plugin-utils` or `@nera-static/test-utils` helpers, the shared logger in plugin runtime code, the canonical hook shape, no "copied from" notes and no roadmap references in published files, and four test rules
+-   CSS through stylelint: `stylelint-config-standard`, the fleet's formatting through `@stylistic`, BEM class names and prefixed custom properties
+-   Pug: every template parses, 4-space indentation without tabs, single-quoted attributes and BEM class literals
+-   Structure per repo kind: the plugin, theme and starter trees, `package.json`, README, CHANGELOG and LICENSE, and the canonical files every repo shares (`test.yml`, `publish.yml`, `dependabot.yml`, `FUNDING.yml`, `.editorconfig`, the husky `pre-push` hook, `vitest.config.js`)
 -   Detects the repo kind from `package.json`, and each rule applies only to the kinds and files it is meant for
 -   One report line per finding, `<file>:<line> <rule> <message>`, where each message names what is wrong and what to do
 -   `--fix` applies only the fixes that have one obviously correct result, and only inside the checked repo
--   Ships ESLint and every plugin it uses as its own dependencies, so a repo installs one package
--   Needs nothing but the checked repo: no network, no workspace and no sibling folder
-
-CSS, Pug and structure checks per repo kind are planned for a later release.
+-   Ships ESLint, stylelint, the Pug parser and every plugin they use as its own dependencies, so a repo installs one package
+-   Needs nothing but the checked repo: no network, no workspace and no sibling folder. The canonical files ship inside the package
 
 ## 🚀 Installation
 
@@ -40,9 +41,9 @@ Then point the repo's `lint` script at it:
 ### Moving an existing repo to nera-stan
 
 1. Install it and point `lint` at it, as above.
-2. Replace the repo's `eslint.config.js` with the editor export (see [Editor integration](#editor-integration)) and remove the ESLint packages from its own `devDependencies`: nera-stan brings them.
+2. Replace the repo's `eslint.config.js` (and a `stylelint.config.js`, if it has one) with the editor exports (see [Editor integration](#editor-integration)) and remove the ESLint and stylelint packages from its own `devDependencies`: nera-stan brings them.
 3. Run `npx nera-stan --fix` once, then run `npx nera-stan` again. A fix can create a new finding: re-indenting a block can push a line past `max-len`.
-4. Fix what is left by hand. Generated or vendored files that are not Nera code go into `nera-stan.ignores` (see [Ignored paths](#ignored-paths)); a single deliberate line gets an `eslint-disable-next-line <rule> -- <reason>` comment.
+4. Fix what is left by hand. Generated or vendored files that are not Nera code go into `nera-stan.ignores`, a canonical file the repo deliberately differs in gets its variant under `nera-stan.variants`, and a rule the repo cannot follow goes under `nera-stan.skip` with its reason (see [Exceptions](#exceptions-the-nera-stan-key)); a single deliberate line gets an `eslint-disable-next-line <rule> -- <reason>` comment.
 5. Run the tests, then commit the sweep on its own, so the formatting changes stay apart from real ones.
 
 ## 🧩 Usage
@@ -71,7 +72,18 @@ index.js:12 nera/hook-shape `getAppData(data)` must destructure its argument wit
 test/build.test.js:4 nera/test-no-chdir `process.chdir` in a test moves the cwd of every test in the worker: …
 ```
 
-The file is relative to the checked repo, with `/` separators. The rule is an ESLint rule id (`nera/hook-shape`, `@stylistic/indent`, `no-var`, …), `parse-error` for a file ESLint cannot parse, or `eslint-directive` for an unused `eslint-disable` comment.
+The file is relative to the checked repo, with `/` separators. The rule id tells which check reported it:
+
+| Rule id | Check |
+|---|---|
+| `nera/*`, `@stylistic/*`, `no-var`, … | ESLint: the Nera rules and the base config, with ESLint's own ids |
+| `parse-error`, `eslint-directive` | ESLint: a file it cannot parse, an unused `eslint-disable` comment |
+| `css/<stylelint rule>` | stylelint, e.g. `css/selector-class-pattern` or `css/@stylistic/indentation` |
+| `css/parse-error`, `css/needless-disable`, `css/descriptionless-disable` | stylelint: a file it cannot parse, a `stylelint-disable` comment that disables nothing or gives no reason |
+| `pug/*` | the Pug check |
+| `structure/*` | the structure checks |
+
+The family prefix keeps stylelint's `@stylistic/indentation` apart from ESLint's `@stylistic/indent`.
 
 stderr carries one summary line:
 
@@ -120,21 +132,31 @@ The repo's own `eslint.config.js` is **not** read: nera-stan builds its configur
 
 ### Ignored paths
 
-nera-stan never checks `node_modules/` and `.nera-cache/` at any depth, `public/`, `dist/` and `coverage/` at the repo root, and any `test/site/public/`. It also skips everything the repo's `.gitignore` ignores.
+nera-stan never checks `node_modules/` and `.nera-cache/` at any depth, `public/`, `dist/` and `coverage/` at the repo root, and any `test/site/public/`. It also skips everything the repo's `.gitignore` ignores, and never walks into an ignored folder. This holds for every check: code, CSS, Pug and the test layout.
 
-The only exception key is `nera-stan.ignores` in `package.json`, a list of globs relative to the repo root:
+## Exceptions: the `nera-stan` key
+
+A repo's exceptions live in one object under the `nera-stan` key of its `package.json`, with at most these three keys:
 
 ```json
 {
     "nera-stan": {
-        "ignores": ["test/markup/", "demo/demo.js"]
+        "ignores": ["test/markup/", "demo/demo.js"],
+        "variants": { ".github/workflows/test.yml": "image-cache" },
+        "skip": { "structure/test-scripts": "a theme without tests: it compiles its templates instead" }
     }
 }
 ```
 
-Use it for generated or third-party files that live in the repo, such as built bundles or test fixtures copied from upstream. Anything other than an object with a list of non-empty strings under `ignores` is exit code 2. A single deliberate exception in code stays possible with an inline `// eslint-disable-next-line <rule> -- <reason>`.
+| Key | Value | Meaning |
+|---|---|---|
+| `ignores` | a list of non-empty globs relative to the repo root | No check reads these files. For generated or third-party files that live in the repo, such as built bundles, test fixtures copied from upstream, or the repo templates a scaffolding script copies. |
+| `variants` | canonical file → variant name | The repo's copy of that canonical file is compared with the named variant instead of the canonical copy. Only the files and names in [Variants](#variants) are allowed. |
+| `skip` | rule id → reason | The rule neither reports nor fixes in this repo. The id is written exactly as a report line prints it (`css/color-hex-length`, `structure/plugin-tree`, …); the reason is a non-empty string, so the exception explains itself. |
 
-## Rules
+Exit code 2 ends the run for any other key, a value of the wrong type, an empty glob, a file without variants, an unknown variant name, a `skip` entry without a reason, and a `skip` rule id that no check reports. A single deliberate exception in code stays possible with an inline `// eslint-disable-next-line <rule> -- <reason>`, and in CSS with `/* stylelint-disable-next-line <rule> -- <reason> */`.
+
+## Code rules
 
 | Rule | Kinds | Files | `--fix` |
 |---|---|---|---|
@@ -265,6 +287,98 @@ function makeSite(files) { /* … */ }
 import { makeSite } from '@nera-static/test-utils'
 ```
 
+## CSS rules
+
+Every `*.css` file is checked with stylelint and one shipped configuration:
+
+-   `stylelint-config-standard`
+-   `@stylistic/stylelint-plugin`: `@stylistic/indentation` 4, `@stylistic/string-quotes` single, `@stylistic/no-eol-whitespace` and `@stylistic/no-missing-end-of-source-newline`
+-   `selector-class-pattern`: every class is BEM, `block__element--modifier` in lower case with words joined by `-` (`tag-cloud__item--active`). The classes highlight.js writes (`hljs-<scope>`, and sub-scopes such as `class_`) are allowed too, so CSS that styles highlighted code may use them. The same pattern checks the class literals in Pug.
+-   `custom-property-pattern`, in plugins and themes only: a plugin's custom properties start with `--theme-` or its own `--nera-<name>-` (`@nera-static/plugin-consent` → `--nera-consent-*`). A theme's start with `--theme-`, its own name (`@nera-static/theme-stack` → `--stack-*`) or any plugin's `--nera-`, since a theme styles plugin output through them. Other kinds have no prefix rule.
+-   Switched off as matters of taste, or because their results cannot be trusted: `alpha-value-notation`, `color-function-alias-notation`, `color-function-notation`, `declaration-block-single-line-max-declarations`, `media-feature-range-notation`, `no-descending-specificity` (false positives on component CSS), `number-max-precision` and `property-no-vendor-prefix` (its fix drops `-webkit-` prefixes Safari still needs)
+-   `reportNeedlessDisables` and `reportDescriptionlessDisables`: a `stylelint-disable` comment that disables nothing is `css/needless-disable`, one without a reason after ` -- ` is `css/descriptionless-disable`
+
+Every finding's rule id is the stylelint rule with the `css/` prefix. A repo's own stylelint config and `.stylelintignore` are not read. `--fix` applies stylelint's own fixes.
+
+## Pug rules
+
+Every `*.pug` file is lexed and parsed. Includes and extends are not followed, since a site's theme and vendor layers resolve them only at build time. Nothing is fixed: re-indenting can change what a text block renders.
+
+| Rule | Reports |
+|---|---|
+| `pug/syntax` | a template Pug cannot parse, with Pug's message. The file gets no other finding. |
+| `pug/indent` | indentation that is not a multiple of 4 spaces |
+| `pug/no-tabs` | indentation with a tab |
+| `pug/quotes` | an attribute value that is one double-quoted string, `meta(charset="utf-8")`. Double quotes stay allowed around a value that contains a single quote. |
+| `pug/class-pattern` | a class literal, `.Tag-Cloud` or `class='tagCloud'`, that is not BEM (see [CSS rules](#css-rules)) |
+
+Text blocks (`p.`, `script.`, `style.`, comments), pipe text, dynamic attributes (`class=cls`) and `&attributes` are not read.
+
+## Structure rules
+
+| Rule | Kinds | Checks | `--fix` |
+|---|---|---|---|
+| `structure/package-key-order` | all | the top-level keys of `package.json` in the order `name`, `version`, `description`, `main`, `type`, `exports`, `bin`, `scripts`, `files`, `keywords`, `author`, `license`, `repository`, `bugs`, `homepage`, `publishConfig`, `sideEffects`, `engines`, `nera`, `peerDependencies`, `dependencies`, `optionalDependencies`, `devDependencies`, then any other key in its own order | reorders, keeping the file's indent and line endings |
+| `structure/engines` | all | `engines.node` is `>=22.12.0`, or `^22.13.0 \|\| >=24` where a dependency needs Node 22.13 | no |
+| `structure/plugin-utils-range` | all | a `@nera-static/plugin-utils` range, in any dependency field, is a caret range of the current major no lower than the one nera-stan depends on | no |
+| `structure/changelog-in-files` | published | `files` ships `CHANGELOG.md` | adds it |
+| `structure/npm-pkg-fix` | published | `bin` paths without a leading `./` and `repository.url` with the `git+` prefix, the forms `npm pkg fix` writes | writes those forms |
+| `structure/plugin-tree` | `plugin` | the entry exports hooks only; `src/` exists; `config/<name>.yaml` exists and is in `files`; `bin/publish-template.js` exists exactly when `views/` does, and is the only bin, named `nera-<name>` | no |
+| `structure/theme-tree` | `theme` | `views/layouts/layout.pug`; the seams `head-extra`, `scripts-extra`, `footer-extra` and `nav-main` under `views/partials/`; a `nera.generator` range; every `@font-face` url a file under `assets/fonts/<theme>/`, with a licence file there | no |
+| `structure/starter-tree` | `starter` | `nera.starter.label` and `description`; `files` lists only what `nera new` copies (`pages`, `config`, `theme`, `assets`, `plugins`, `.neraignore`), `CHANGELOG.md` and `!…` exclusions inside them; the README's last H2 is `## First steps`; no file is a byte copy of an installed plugin's `views/` file | no |
+| `structure/readme-badges` | published, not `site` | the Test badge and the npm badge, one per line, directly under the `# title` | no |
+| `structure/readme-outline` | `plugin`, `theme`, `starter` | the README's H2 sections in the kind's order, spelled as listed (emoji included), each once | no |
+| `structure/changelog-format` | all but `site` | Keep a Changelog: `# Changelog`, version headings `## [x.y.z] - YYYY-MM-DD` or `## [Unreleased]`, the groups Added, Changed, Deprecated, Removed, Fixed, Security and `### Migration from vX.x`, list items written `-   ` (dash plus three spaces). A missing CHANGELOG counts only in a published package. | no |
+| `structure/license` | published, not `site` | `LICENSE` holds the MIT licence, `MIT License` on line 1 and `Copyright (c) <year> Michael Becker` without placeholders | no |
+| `structure/canonical-file` | all | the [canonical files](#canonical-files) | writes a missing or differing file, see below |
+| `structure/test-scripts` | all but `site` | the scripts `"test": "vitest run"` and `"test:watch": "vitest"` | sets a missing script, and one that only ran vitest |
+| `structure/test-layout` | all but `site` | every test lies under `test/` and is named `<module>.test.js`: no `.unit.`, `.integration.` or `.template.` infix, not `.spec.`, not `.mjs` or `.cjs` | no |
+
+**Published** means a `package.json` without `"private": true`. The README, CHANGELOG and LICENSE rules never apply to a `site`.
+
+The README outlines per kind:
+
+-   **plugin:** ✨ Features, 🚀 Installation, 🧩 Usage, ⚙️ Configuration, then any feature sections (plain headings without emoji), 🛠️ Template Publishing and 🎨 Styling (exactly when the plugin ships `views/`), 📊 Generated Output, the optional ⚠️ Warnings and Known limitations, 🧩 Compatibility, 🧪 Development, 🤝 Contributing, 📦 License
+-   **theme:** Installation, Page types, Seams: where plugin output goes, the optional What a post may contain, External links in a new tab and Search, Configuration: `config/theme.yaml`, Translations, Overriding the theme, What your site must do, the optional Switching between the blog themes, Accessibility and privacy, Versioning, Development, License
+-   **starter:** Usage, What you get, then any other sections, Requirements, License, and last First steps
+
+### Canonical files
+
+Every repo carries these files exactly as nera-stan ships them under `canonical/` in the package (`node_modules/@nera-static/stan/canonical/`, without the leading dots):
+
+| File | Repos |
+|---|---|
+| `.editorconfig` | all |
+| `vitest.config.js` | all but `site` |
+| `.husky/pre-push` | all but `site` |
+| `.github/workflows/test.yml` | all but `site` |
+| `.github/workflows/publish.yml` | published |
+| `.github/dependabot.yml` | all |
+| `.github/FUNDING.yml` | all |
+
+The files are compared line by line after dropping full-line `#` comments and trailing blank lines, so a comment that explains the repo's own choice is no difference. The finding names the first line that differs, what nera-stan expected there and what it found.
+
+`vitest.config.js` is compared by its structure, not byte by byte: it imports `neraConfig` from `@nera-static/test-utils/vitest` and ends in `export default neraConfig()`, with at most one object of the repo's own options, each with a comment why. `@nera-static/test-utils` itself imports the preset from the file its `./vitest` export names, since a package cannot install itself.
+
+`--fix` writes a missing or differing canonical file, and a missing `vitest.config.js`. It never rewrites a `vitest.config.js` that exists, and never a variant with an open part.
+
+### Variants
+
+A few repos differ from a canonical file for a reason. Each such difference is a named variant, chosen under `nera-stan.variants`:
+
+| File | Variant | For |
+|---|---|---|
+| `.github/workflows/test.yml` | `image-cache` | an `actions/cache` step for `@nera-static/plugin-images`' `.nera-cache` (theme-ansitz, theme-umwege and their starters) |
+| `.github/workflows/test.yml` | `windows-smoke` | `@nera-static/mcp`'s Windows job |
+| `.github/workflows/test.yml` | `dist-check` | `@nera-static/highlightjs-pug`'s check that the committed `dist/` is current |
+| `.github/workflows/test.yml` | `validate-templates` | `@nera-static/theme-example`, which compiles its templates instead of linting and testing |
+| `.github/workflows/publish.yml` | `image-cache` | as above |
+| `.github/workflows/publish.yml` | `desktop-release` | `@nera-static/mcp`'s desktop extension release job |
+| `.github/workflows/publish.yml` | `validate-templates` | as above |
+| `.github/dependabot.yml` | `chokidar-major` | `@nera-static/nera`'s Dependabot ignore of chokidar majors |
+
+The variant copies ship under `canonical/variants/<variant>/`. A line of a variant may hold an **open part**, written `{{any}}`, that matches any text in its place, such as the cache step's name, its `path:` before `.nera-cache` and the files its `key:` hashes. `--fix` does not write a variant with open parts: copy it from `node_modules/@nera-static/stan/canonical/variants/<variant>/` and fill them in by hand.
+
 ## Editor integration
 
 Editors read `eslint.config.js`, so a repo's config is a single line that re-exports nera-stan's:
@@ -283,13 +397,21 @@ import { createConfig } from '@nera-static/stan'
 export default createConfig({ root: '/path/to/repo' })
 ```
 
+Editors that run stylelint read `stylelint.config.js`; it re-exports nera-stan's stylelint config the same way:
+
+```js
+export { default } from '@nera-static/stan/stylelint'
+```
+
+That default export is the config for the repo in the current directory, with its `nera-stan.skip` entries for `css/*` rules applied. `@nera-static/stan/stylelint` also exports `createStylelintConfig({ pkg, settings })` to build it for another manifest, `customPropertyPrefixes(pkg)`, `TASTE_RULES` and `CSS_PREFIX` (`'css/'`). The `nera-stan` bin reads neither `eslint.config.js` nor `stylelint.config.js`.
+
 The package also exports `detectKind(root)`, `kindOf(pkg)`, `KINDS`, `ALWAYS_IGNORED` and `CONFIG_KEY` (`'nera-stan'`).
 
 ## 🧩 Compatibility
 
-Node.js `^22.13.0 || >=24`, the range ESLint 10 and its plugins declare. ESLint, `@eslint/js`, `globals`, `@stylistic/eslint-plugin`, `eslint-plugin-n` and `espree` come with the package, and `@nera-static/plugin-utils` is a dependency for the helper names.
+Node.js `^22.13.0 || >=24`, the range ESLint 10, stylelint 17 and their plugins declare. ESLint, `@eslint/js`, `globals`, `@stylistic/eslint-plugin`, `eslint-plugin-n`, `@eslint-community/eslint-plugin-eslint-comments` and `espree`, stylelint, `stylelint-config-standard` and `@stylistic/stylelint-plugin`, and `pug-lexer` and `pug-parser` come with the package. `@nera-static/plugin-utils` is a dependency for the helper names and the range `structure/plugin-utils-range` asks for.
 
-The rule ids, the report format, the exit codes, the flags, the repo kinds, the `nera-stan.ignores` key and the exported config are the public contract. A new rule or a stricter option fails consumers' CI, so it ships as a minor only when the whole fleet is already green under it, otherwise as a major.
+The rule ids, the report format, the exit codes, the flags, the repo kinds, the `nera-stan` keys with their allowed values, the canonical files and their variants, and the exported ESLint and stylelint configs are the public contract. A new rule or a stricter option fails consumers' CI, so it ships as a minor only when the whole fleet is already green under it, otherwise as a major.
 
 ## 🧪 Development
 

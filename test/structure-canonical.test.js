@@ -162,6 +162,14 @@ describe('structure/canonical-file', () => {
         expect(findings[1].message).toContain('expected the end of the file, found "npm run lint"')
     })
 
+    it('names an empty line in the message instead of quoting it', async () => {
+        repo()
+        write('.husky/pre-push', 'npx vitest run\n\nnpm run lint\n')
+        const { findings } = await report()
+        expect(findings.map(({ file, line }) => `${file}:${line}`)).toEqual(['.husky/pre-push:2'])
+        expect(findings[0].message).toContain('expected the end of the file, found an empty line;')
+    })
+
     it('reports a missing file and --fix writes it with its folders', async () => {
         repo()
         rmSync(path.join(root, '.github'), { recursive: true })
@@ -285,6 +293,21 @@ describe('vitest.config.js', () => {
             '',
         ].join('\n'))
         expect((await report()).lines).toEqual([])
+    })
+
+    it('lets @nera-static/test-utils import the preset from the file its ./vitest export names', async () => {
+        repo({ ...PLUGIN, name: '@nera-static/test-utils', exports: { './vitest': './src/vitest.js' } })
+        write('vitest.config.js', 'import { neraConfig } from \'./src/vitest.js\'\n\nexport default neraConfig()\n')
+        expect((await report()).lines).toEqual([])
+    })
+
+    it.each([
+        ['another package', '@nera-static/plugin-sitemap', './src/vitest.js'],
+        ['test-utils, from a file its ./vitest export does not name', '@nera-static/test-utils', './src/other.js'],
+    ])('reports a relative preset import in %s', async (_label, name, from) => {
+        repo({ ...PLUGIN, name, exports: { './vitest': './src/vitest.js' } })
+        write('vitest.config.js', `import { neraConfig } from '${from}'\n\nexport default neraConfig()\n`)
+        expect((await report()).lines).toEqual(['vitest.config.js:3 structure/canonical-file'])
     })
 
     it('reports a config without the preset and leaves it to the repo', async () => {
