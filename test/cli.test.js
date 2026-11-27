@@ -5,6 +5,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
+import { lint } from '../src/cli.js'
 import { ALWAYS_IGNORED, createConfig } from '../src/eslint/config.js'
 import nera from '../src/index.js'
 
@@ -139,6 +140,95 @@ describe('exit codes and report', () => {
         const version = stan(['--version'])
         expect(version.stdout).toBe(`${OWN_VERSION}\n`)
         expect(version.status).toBe(0)
+    })
+})
+
+describe('check runner', () => {
+    function fakeCheck(rule, findings) {
+        return { name: rule, rules: () => [rule], run: async () => ({ findings }) }
+    }
+
+    it('merges the findings of every check, sorted by file, then line, then column', async () => {
+        const first = fakeCheck('a/rule', [
+            { file: 'b.css', line: 3, rule: 'a/rule', message: 'a3', fixable: true },
+            { file: 'a.css', line: 9, rule: 'a/rule', message: 'a9', fixable: false },
+        ])
+        const second = fakeCheck('b/rule', [
+            { file: 'a.css', line: 2, column: 5, rule: 'b/rule', message: 'b2c5', fixable: true },
+            { file: 'a.css', line: 2, column: 1, rule: 'b/rule', message: 'b2c1', fixable: false },
+            { file: 'b.css', line: 1, rule: 'b/rule', message: 'b1', fixable: false },
+        ])
+
+        const result = await lint(root, { checks: [first, second] })
+
+        expect(result.findings.map((finding) => `${finding.file}:${finding.line} ${finding.message}`)).toEqual([
+            'a.css:2 b2c1', 'a.css:2 b2c5', 'a.css:9 a9', 'b.css:1 b1', 'b.css:3 a3',
+        ])
+        expect(result.findings[0]).toEqual({ file: 'a.css', line: 2, rule: 'b/rule', message: 'b2c1' })
+        expect(result.fixable).toBe(2)
+    })
+
+    it('drops the findings of a skipped rule and leaves them out of the fixable count', async () => {
+        write('package.json', JSON.stringify({ name: 'x', 'nera-stan': { skip: { 'a/rule': 'a fixture' } } }))
+        const first = fakeCheck('a/rule', [{ file: 'a.css', line: 1, rule: 'a/rule', message: 'a', fixable: true }])
+        const second = fakeCheck('b/rule', [{ file: 'a.css', line: 2, rule: 'b/rule', message: 'b', fixable: false }])
+
+        const result = await lint(root, { checks: [first, second] })
+
+        expect(result).toEqual({ findings: [{ file: 'a.css', line: 2, rule: 'b/rule', message: 'b' }], fixable: 0 })
+    })
+
+    it('passes the root, package, settings and fix flag to every check', async () => {
+        write('package.json', JSON.stringify({ name: 'x', 'nera-stan': { ignores: ['demo/'] } }))
+        const seen = []
+        const check = {
+            name: 'spy',
+            rules: () => [],
+            run: async (context) => {
+                seen.push(context)
+                return { findings: [] }
+            },
+        }
+
+        await lint(root, { fix: true, checks: [check] })
+
+        expect(seen).toEqual([{
+            root,
+            pkg: { name: 'x', 'nera-stan': { ignores: ['demo/'] } },
+            settings: { ignores: ['demo/'], variants: {}, skip: {} },
+            fix: true,
+        }])
+    })
+
+    it('switches a skipped ESLint rule off, so it neither reports nor fixes', () => {
+        write('package.json', JSON.stringify({
+            name: 'x',
+            'nera-stan': { skip: { '@stylistic/arrow-parens': 'generated code', 'no-var': 'legacy' } },
+        }))
+        write('index.js', 'var x = 1\nexport const twice = [x].map(y => y * 2);\n')
+
+        const result = stan([root, '--fix'])
+
+        expect(read('index.js')).toBe('var x = 1\nexport const twice = [x].map(y => y * 2)\n')
+        expect(result.stdout).toBe('')
+        expect(result.stderr).toBe('nera-stan: 0 problems (0 fixable with --fix)\n')
+        expect(result.status).toBe(0)
+    })
+
+    it('exits 2 when skip names a rule id no check reports', () => {
+        write('package.json', JSON.stringify({ name: 'x', 'nera-stan': { skip: { 'css/made-up': 'typo' } } }))
+        write('index.js', 'var x = 1\n')
+        const result = stan([root])
+        expect(result.stderr).toMatch(/"nera-stan\.skip" names rule ids no check reports, "css\/made-up"/)
+        expect(result.stdout).toBe('')
+        expect(result.status).toBe(2)
+    })
+
+    it('exits 2 on an unknown key in the nera-stan object', () => {
+        write('package.json', JSON.stringify({ name: 'x', 'nera-stan': { ignore: ['demo/'] } }))
+        const result = stan([root])
+        expect(result.stderr).toMatch(/"nera-stan" allows only the keys "ignores", "variants", "skip", not "ignore"/)
+        expect(result.status).toBe(2)
     })
 })
 

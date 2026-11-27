@@ -1,13 +1,10 @@
-import { realpathSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs as parseNodeArgs } from 'node:util'
 
-import { isInside } from '@nera-static/plugin-utils/urls'
-import { ESLint } from 'eslint'
-
-import { createConfig } from './eslint/config.js'
+import { eslintCheck } from './eslint/check.js'
 import { readPackage } from './kind.js'
+import { assertKnownRules, readSettings } from './settings.js'
 
 /** Exit codes of the `nera-stan` bin (D2). */
 export const EXIT = Object.freeze({ clean: 0, findings: 1, error: 2 })
@@ -24,10 +21,6 @@ Options:
   --version   show the nera-stan version
 
 Exit codes: 0 clean, 1 findings, 2 usage or internal error.`
-
-/** Rule names for ESLint messages that carry no rule id. */
-const PARSE_ERROR = 'parse-error'
-const DIRECTIVE = 'eslint-directive'
 
 /** An error in how nera-stan was called; the bin prints it with the usage hint. */
 export class UsageError extends Error {}
@@ -73,45 +66,43 @@ export function version() {
 }
 
 /**
- * Lint the repo at `dir` with the shipped config; its own `eslint.config.js` is
- * never read (D3). A file whose real path lies outside `dir` (a symlink out of the
- * repo) is neither reported nor fixed, so `fix` never writes outside `dir`.
+ * The checks `lint` runs, in order. A check is `{ name, rules(context), run(context) }`:
+ * `rules` lists every rule id it can report, `run` resolves to `{ findings }`, each finding
+ * `{ file, line, column?, rule, message, fixable }`, with `file` relative to the repo root.
+ */
+export const CHECKS = Object.freeze([eslintCheck])
+
+/**
+ * Check the repo at `dir` with every check and merge their findings into one report.
+ * Findings of a rule id under `nera-stan.skip` are dropped.
  *
  * @param {string} dir - The repo's root directory.
  * @param {object} [options]
  * @param {boolean} [options.fix=false] - Write fixes back to disk.
+ * @param {object[]} [options.checks=CHECKS] - The checks to run.
  * @returns {Promise<{ findings: { file: string, line: number, rule: string, message: string }[], fixable: number }>}
- *     The remaining findings, sorted by file and line, and how many of them `--fix` would remove.
- * @throws {Error} When the repo's `package.json` or its `nera-stan` key is invalid.
+ *     The remaining findings, sorted by file, line and column, and how many of them `--fix` would remove.
+ * @throws {Error} When the repo's `package.json` or its `nera-stan` key is invalid, or `skip`
+ *     names a rule id no check reports.
  */
-export async function lint(dir, { fix = false } = {}) {
+export async function lint(dir, { fix = false, checks = CHECKS } = {}) {
     const root = path.resolve(dir)
-    const eslint = new ESLint({
-        cwd: root,
-        overrideConfigFile: true,
-        overrideConfig: createConfig({ root }),
-        errorOnUnmatchedPattern: false,
-        fix,
-    })
+    const pkg = readPackage(root)
+    const settings = readSettings(pkg, root)
+    const context = { root, pkg, settings, fix }
+    assertKnownRules(settings, checks.flatMap((check) => check.rules(context)), root)
 
-    const realRoot = realpathSync(root)
-    const results = (await eslint.lintFiles(['.']))
-        .filter((result) => isInside(realRoot, realpathSync(result.filePath), { self: false }))
-    if (fix) {
-        await ESLint.outputFixes(results)
+    const findings = []
+    for (const check of checks) {
+        const result = await check.run(context)
+        findings.push(...result.findings.filter((finding) => !Object.hasOwn(settings.skip, finding.rule)))
     }
+    findings.sort((a, b) => compare(a.file, b.file) || a.line - b.line || (a.column ?? 1) - (b.column ?? 1))
 
-    const findings = results.flatMap((result) => result.messages.map((message) => ({
-        file: path.relative(root, result.filePath).split(path.sep).join('/'),
-        line: message.line ?? 1,
-        column: message.column ?? 1,
-        rule: message.ruleId ?? (message.fatal ? PARSE_ERROR : DIRECTIVE),
-        message: message.message,
-    })))
-    findings.sort((a, b) => compare(a.file, b.file) || a.line - b.line || a.column - b.column)
-
-    const fixable = results.reduce((sum, result) => sum + result.fixableErrorCount + result.fixableWarningCount, 0)
-    return { findings: findings.map(({ file, line, rule, message }) => ({ file, line, rule, message })), fixable }
+    return {
+        findings: findings.map(({ file, line, rule, message }) => ({ file, line, rule, message })),
+        fixable: findings.filter((finding) => finding.fixable).length,
+    }
 }
 
 /**

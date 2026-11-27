@@ -3,7 +3,6 @@ import path from 'node:path'
 
 import comments from '@eslint-community/eslint-plugin-eslint-comments'
 import js from '@eslint/js'
-import { isPlainObject } from '@nera-static/plugin-utils/values'
 import stylistic from '@stylistic/eslint-plugin'
 import { includeIgnoreFile } from 'eslint/config'
 import n from 'eslint-plugin-n'
@@ -13,10 +12,10 @@ import { HELPER_REPOS, helperNames } from '../helper-names.js'
 import { kindOf, readPackage } from '../kind.js'
 import { entryFile, publishedPatterns } from '../repo-files.js'
 import nera from '../rules/index.js'
+import { readSettings } from '../settings.js'
 import { TEST_UTILS, testHelperNames } from '../test-helper-names.js'
 
-/** The package.json key that holds a repo's exceptions (D4). */
-export const CONFIG_KEY = 'nera-stan'
+export { CONFIG_KEY } from '../settings.js'
 
 /** Paths nera-stan never checks, in any repo (D4). */
 export const ALWAYS_IGNORED = Object.freeze([
@@ -43,24 +42,28 @@ const TESTS = ['test/**/*.{js,mjs,cjs}', '**/*.test.{js,mjs,cjs}']
  *     specifiers, for `nera/no-local-helper`; collected from nera-stan's and the repo's copies when absent.
  * @param {Record<string, string>} [options.testHelpers] - The test-utils helper names and their import
  *     specifiers, for `nera/test-helpers`; the shipped list and the repo's installed copy when absent.
+ * @param {{ ignores: string[], skip: Record<string, string> }} [options.settings] - The repo's
+ *     `nera-stan` settings; read from `pkg` when absent. A skipped ESLint rule is switched off.
  * @returns {object[]} The flat config array.
- * @throws {Error} When `package.json` is missing or invalid, or its `nera-stan` key is not
- *     an object whose `ignores` is a list of globs.
+ * @throws {Error} When `package.json` is missing or invalid, or its `nera-stan` key is invalid.
  */
 export function createConfig({
     root = process.cwd(),
     pkg = readPackage(root),
     helpers = helperNames({ root }),
     testHelpers = testHelperNames({ root }),
+    settings = readSettings(pkg, root),
 } = {}) {
     const gitignore = path.join(root, '.gitignore')
 
-    return [
+    const config = [
         { name: 'nera-stan/ignores', ignores: [...ALWAYS_IGNORED] },
         ...(existsSync(gitignore)
             ? [includeIgnoreFile(gitignore, { name: 'nera-stan/gitignore', gitignoreResolution: true })]
             : []),
-        ...repoIgnores(pkg, root),
+        ...(settings.ignores.length > 0
+            ? [{ name: 'nera-stan/package-ignores', ignores: [...settings.ignores] }]
+            : []),
         { name: 'nera-stan/recommended', files: [SCRIPTS], ...js.configs.recommended },
         {
             name: 'nera-stan/base',
@@ -139,21 +142,20 @@ export function createConfig({
             languageOptions: { globals: { ...globals.node, ...globals.vitest } },
         },
     ]
+
+    const rules = configuredRules(config)
+    const skipped = Object.keys(settings.skip).filter((id) => rules.has(id))
+    return skipped.length > 0
+        ? [...config, { name: 'nera-stan/skip', rules: Object.fromEntries(skipped.map((id) => [id, 'off'])) }]
+        : config
 }
 
-function repoIgnores(pkg, root) {
-    const own = pkg[CONFIG_KEY]
-    if (own === undefined) {
-        return []
-    }
-
-    const ignores = isPlainObject(own) ? own.ignores ?? [] : undefined
-    const valid = Array.isArray(ignores) && ignores.every((glob) => typeof glob === 'string' && glob !== '')
-    if (!valid) {
-        throw new Error(
-            `${path.join(root, 'package.json')}: "${CONFIG_KEY}" must be an object whose "ignores" is a list ` +
-            `of globs relative to the repo root, e.g. { "${CONFIG_KEY}": { "ignores": ["test/markup/"] } }`,
-        )
-    }
-    return ignores.length > 0 ? [{ name: 'nera-stan/package-ignores', ignores: [...ignores] }] : []
+/**
+ * The ids of every rule a flat config sets, whatever its severity.
+ *
+ * @param {object[]} config - A flat config array.
+ * @returns {Set<string>}
+ */
+export function configuredRules(config) {
+    return new Set(config.flatMap((entry) => Object.keys(entry.rules ?? {})))
 }

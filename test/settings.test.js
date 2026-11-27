@@ -1,0 +1,97 @@
+import path from 'node:path'
+import { describe, expect, it } from 'vitest'
+
+import { CONFIG_KEY, SETTINGS_KEYS, VARIANTS, assertKnownRules, readSettings } from '../src/settings.js'
+
+const ROOT = path.join(path.sep, 'repo')
+const FILE = path.join(ROOT, 'package.json')
+
+function settingsOf(own) {
+    return readSettings({ name: 'x', [CONFIG_KEY]: own }, ROOT)
+}
+
+function thrownBy(fn) {
+    try {
+        fn()
+    } catch (error) {
+        return error
+    }
+    throw new Error('expected the call to throw')
+}
+
+describe('readSettings', () => {
+    it('returns empty settings without a nera-stan key', () => {
+        expect(readSettings({ name: 'x' }, ROOT)).toEqual({ ignores: [], variants: {}, skip: {} })
+    })
+
+    it('returns the ignores and the skip reasons', () => {
+        const settings = settingsOf({ ignores: ['test/markup/'], skip: { 'no-var': 'generated code' } })
+        expect(settings).toEqual({ ignores: ['test/markup/'], variants: {}, skip: { 'no-var': 'generated code' } })
+    })
+
+    it('starts with no canonical file that has variants', () => {
+        expect(VARIANTS).toEqual({})
+        expect(SETTINGS_KEYS).toEqual(['ignores', 'variants', 'skip'])
+    })
+
+    it.each([
+        ['a string', 'test/markup/'],
+        ['null', null],
+        ['ignores as a string', { ignores: 'test/markup/' }],
+        ['an empty glob', { ignores: [''] }],
+    ])('rejects %s with the ignores hint', (_label, own) => {
+        expect(thrownBy(() => settingsOf(own)).message).toBe(
+            `${FILE}: "nera-stan" must be an object whose "ignores" is a list of globs relative to the repo root, ` +
+            'e.g. { "nera-stan": { "ignores": ["test/markup/"] } }',
+        )
+    })
+
+    it('rejects an unknown key and names the allowed ones', () => {
+        expect(thrownBy(() => settingsOf({ ignore: [], skips: {} })).message).toBe(
+            `${FILE}: "nera-stan" allows only the keys "ignores", "variants", "skip", ` +
+            'not "ignore", "skips": rename or remove them',
+        )
+    })
+
+    it('rejects variants that are not an object', () => {
+        expect(thrownBy(() => settingsOf({ variants: ['test.yml'] })).message)
+            .toMatch(/"nera-stan\.variants" must be an object of canonical file → variant name/)
+    })
+
+    it('rejects a variant for a file without variants', () => {
+        expect(thrownBy(() => settingsOf({ variants: { '.editorconfig': 'tabs' } })).message).toBe(
+            `${FILE}: "nera-stan.variants" names ".editorconfig", which has no variants: remove the entry; ` +
+            'files with variants: none',
+        )
+    })
+
+    it('rejects skip that is not an object', () => {
+        expect(thrownBy(() => settingsOf({ skip: ['no-var'] })).message)
+            .toMatch(/"nera-stan\.skip" must be an object of rule id → reason/)
+    })
+
+    it.each([
+        ['an empty reason', ''],
+        ['a blank reason', '  '],
+        ['a reason that is no string', true],
+    ])('rejects a skip with %s', (_label, reason) => {
+        expect(thrownBy(() => settingsOf({ skip: { 'no-var': reason } })).message).toBe(
+            `${FILE}: "nera-stan.skip" skips "no-var" without a reason: give the reason as a non-empty string`,
+        )
+    })
+})
+
+describe('assertKnownRules', () => {
+    it('accepts skipped rule ids that a check reports', () => {
+        const settings = settingsOf({ skip: { 'no-var': 'legacy' } })
+        expect(() => assertKnownRules(settings, ['no-var', 'prefer-const'], ROOT)).not.toThrow()
+    })
+
+    it('rejects a skipped rule id no check reports', () => {
+        const settings = settingsOf({ skip: { 'no-var': 'legacy', 'css/made-up': 'typo', 'pug/nope': 'typo' } })
+        expect(thrownBy(() => assertKnownRules(settings, ['no-var'], ROOT)).message).toBe(
+            `${FILE}: "nera-stan.skip" names rule ids no check reports, "css/made-up", "pug/nope": ` +
+            'use a rule id exactly as a nera-stan report line prints it, or remove the entry',
+        )
+    })
+})
