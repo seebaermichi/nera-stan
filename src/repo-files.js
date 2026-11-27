@@ -1,5 +1,8 @@
 import path from 'node:path'
 
+import { escapeRegExp } from '@nera-static/plugin-utils/html'
+import { isPlainObject } from '@nera-static/plugin-utils/values'
+
 /** Top-level folders that hold no plugin runtime code (D8). */
 const NON_RUNTIME = Object.freeze(['test', 'bin', 'scripts', 'views', 'assets'])
 const TEST_FILE = /\.test\.[cm]?js$/
@@ -96,8 +99,8 @@ function matches(entry, file) {
 
 /** `**` spans folders, `*` and `?` stay inside one; a match may be a folder, so its contents match too. */
 function globToRegExp(pattern) {
-    const source = pattern.split(/(\*\*\/|\*\*|\*|\?)/).map((part) => GLOB_PARTS[part] ??
-        part.replace(/[.+^${}()|[\]\\]/g, '\\$&')).join('')
+    const source = pattern.split(/(\*\*\/|\*\*|\*|\?)/)
+        .map((part) => GLOB_PARTS[part] ?? escapeRegExp(part)).join('')
     return new RegExp(`^${source}(?:/.*)?$`)
 }
 
@@ -106,8 +109,7 @@ function normalize(entry) {
 }
 
 function rootExport(exports) {
-    if (exports && typeof exports === 'object' && !Array.isArray(exports) &&
-        Object.keys(exports).some((key) => key.startsWith('.'))) {
+    if (isPlainObject(exports) && Object.keys(exports).some((key) => key.startsWith('.'))) {
         return exports['.']
     }
     return exports
@@ -121,7 +123,7 @@ function exportTarget(target) {
     if (Array.isArray(target)) {
         return target.map(exportTarget).find(Boolean)
     }
-    if (target && typeof target === 'object') {
+    if (isPlainObject(target)) {
         return CONDITIONS.map((condition) => exportTarget(target[condition])).find(Boolean)
     }
     return undefined

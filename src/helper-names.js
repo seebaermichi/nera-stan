@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 
+import { isPlainObject } from '@nera-static/plugin-utils/values'
 import * as espree from 'espree'
 
 /** The package whose exports `nera/no-local-helper` protects (D6). */
@@ -109,7 +110,7 @@ function targets(target) {
     if (Array.isArray(target)) {
         return target.flatMap(targets)
     }
-    if (target && typeof target === 'object') {
+    if (isPlainObject(target)) {
         return Object.entries(target)
             .filter(([condition]) => condition !== 'types')
             .flatMap(([, nested]) => targets(nested))

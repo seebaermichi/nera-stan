@@ -98,6 +98,15 @@ describe('kindOf precedence', () => {
         expect(kindOf({ name: 'x', nera: 'starter' })).toBe('tool')
     })
 
+    it.each([
+        ['a null nera field', { name: 'x', nera: null }],
+        ['an array nera field', { name: 'x', nera: [{ starter: {} }] }],
+        ['null dependencies', { name: 'x', dependencies: null }],
+        ['array dependencies', { name: 'x', dependencies: ['@nera-static/nera'] }],
+    ])('takes a manifest with %s as a tool', (_label, pkg) => {
+        expect(kindOf(pkg)).toBe('tool')
+    })
+
     it('does not take a plugin-like name outside the scope as a plugin', () => {
         expect(kindOf({ name: 'plugin-tags' })).toBe('tool')
     })

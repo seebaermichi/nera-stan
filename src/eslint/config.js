@@ -1,7 +1,9 @@
 import { existsSync } from 'node:fs'
 import path from 'node:path'
 
+import comments from '@eslint-community/eslint-plugin-eslint-comments'
 import js from '@eslint/js'
+import { isPlainObject } from '@nera-static/plugin-utils/values'
 import stylistic from '@stylistic/eslint-plugin'
 import { includeIgnoreFile } from 'eslint/config'
 import n from 'eslint-plugin-n'
@@ -69,7 +71,7 @@ export function createConfig({
                 globals: globals.node,
             },
             linterOptions: { reportUnusedDisableDirectives: 'error' },
-            plugins: { '@stylistic': stylistic, n, nera },
+            plugins: { '@stylistic': stylistic, '@eslint-community/eslint-comments': comments, n, nera },
             settings: {
                 nera: {
                     kind: kindOf(pkg),
@@ -102,6 +104,8 @@ export function createConfig({
                 'no-var': 'error',
                 'no-unused-vars': 'error',
                 'n/prefer-node-protocol': 'error',
+                // An inline exception says why: `// eslint-disable-next-line no-var -- <reason>` (D4).
+                '@eslint-community/eslint-comments/require-description': 'error',
                 'nera/no-local-helper': HELPER_REPOS.includes(pkg.name) ? 'off' : 'error',
                 'nera/shared-logger': 'error',
                 'nera/no-copied-from': 'error',
@@ -143,8 +147,7 @@ function repoIgnores(pkg, root) {
         return []
     }
 
-    const isObject = Boolean(own) && typeof own === 'object' && !Array.isArray(own)
-    const ignores = isObject ? own.ignores ?? [] : undefined
+    const ignores = isPlainObject(own) ? own.ignores ?? [] : undefined
     const valid = Array.isArray(ignores) && ignores.every((glob) => typeof glob === 'string' && glob !== '')
     if (!valid) {
         throw new Error(

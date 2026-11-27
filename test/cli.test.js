@@ -82,12 +82,29 @@ describe('exit codes and report', () => {
     })
 
     it('reports an unused eslint-disable directive', () => {
-        write('index.js', `${CLEAN}// eslint-disable-next-line no-var\nexport const y = 2\n`)
+        write('index.js', `${CLEAN}// eslint-disable-next-line no-var -- fixture\nexport const y = 2\n`)
         const result = stan([root])
         expect(result.lines).toEqual([
             "index.js:4 eslint-directive Unused eslint-disable directive (no problems were reported from 'no-var').",
         ])
         expect(result.status).toBe(1)
+    })
+
+    it('reports an eslint-disable directive without a reason', () => {
+        write('index.js', `${CLEAN}// eslint-disable-next-line no-var\nvar y = 2\nexport { y }\n`)
+        const result = stan([root])
+        expect(result.lines).toEqual([
+            'index.js:4 @eslint-community/eslint-comments/require-description ' +
+            'Unexpected undescribed directive comment. Include descriptions to explain why the comment is necessary.',
+        ])
+        expect(result.status).toBe(1)
+    })
+
+    it('accepts an eslint-disable directive with a reason after --', () => {
+        write('index.js', `${CLEAN}// eslint-disable-next-line no-var -- a fixture needs var\nvar y = 2\nexport { y }\n`)
+        const result = stan([root])
+        expect(result.stdout).toBe('')
+        expect(result.status).toBe(0)
     })
 
     it.each([

@@ -3,6 +3,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs as parseNodeArgs } from 'node:util'
 
+import { isInside } from '@nera-static/plugin-utils/urls'
 import { ESLint } from 'eslint'
 
 import { createConfig } from './eslint/config.js'
@@ -95,7 +96,7 @@ export async function lint(dir, { fix = false } = {}) {
 
     const realRoot = realpathSync(root)
     const results = (await eslint.lintFiles(['.']))
-        .filter((result) => isInside(realRoot, realpathSync(result.filePath)))
+        .filter((result) => isInside(realRoot, realpathSync(result.filePath), { self: false }))
     if (fix) {
         await ESLint.outputFixes(results)
     }
@@ -132,11 +133,6 @@ export function formatFinding({ file, line, rule, message }) {
  */
 export function formatSummary(problems, fixable) {
     return `nera-stan: ${problems} problems (${fixable} fixable with --fix)`
-}
-
-function isInside(root, file) {
-    const relative = path.relative(root, file)
-    return relative !== '' && relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative)
 }
 
 function compare(a, b) {

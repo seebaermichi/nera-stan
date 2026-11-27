@@ -106,6 +106,7 @@ Every `*.js`, `*.mjs` and `*.cjs` file is checked with:
 -   `object-curly-spacing` always, `prefer-const`, `no-var` and `no-unused-vars`
 -   `n/prefer-node-protocol`, so built-ins are imported as `node:fs`, `node:path` and so on
 -   `reportUnusedDisableDirectives: 'error'`, so an `eslint-disable` comment that no longer suppresses anything is itself a finding
+-   `@eslint-community/eslint-comments/require-description`, so every `eslint-disable`/`eslint-enable` comment says why after ` -- `: `// eslint-disable-next-line no-var -- <reason>`
 
 The repo's own `eslint.config.js` is **not** read: nera-stan builds its configuration itself, so the check is the same in every repo.
 
@@ -246,7 +247,7 @@ There is no fix, because dropping "should" also changes the verb form.
 
 ### `nera/test-helpers`
 
-A test must not define its own copy of a `@nera-static/test-utils` helper. The names are the helper list nera-stan ships (`tempDir`, `writeFiles`, `makeSite`, `buildSite`, `useSiteCwd`, `captureConsole`, `readPublic`, `nera`, `scaffoldStarter`, `expectCleanBuild`, `listFiles`, `parseYaml`, `loadYaml`, `frontmatter`, `jsonLd`, `countTags`, `tags`, `elementByClass`, `attr`, `stripTags`, `contrast`, `publishTemplateSuite`), plus the exports of the test-utils copy installed in the checked repo.
+A test must not define its own copy of a `@nera-static/test-utils` helper. The names are the helper list nera-stan ships (`tempDir`, `writeFiles`, `makeSite`, `buildSite`, `useSiteCwd`, `captureConsole`, `readPublic`, `nera`, `scaffoldStarter`, `expectCleanBuild`, `listFiles`, `parseYaml`, `loadYaml`, `frontmatter`, `jsonLd`, `countTags`, `tags`, `elementByClass`, `attr`, `stripTags`, `contrast`, `publishTemplateSuite`), plus the exports of the test-utils copy installed in the checked repo. Once `@nera-static/test-utils` is published, nera-stan depends on it as it does on plugin-utils and takes the names from its exports instead of the shipped list.
 
 ```js
 // ✗ `makeSite` in a test redefines a @nera-static/test-utils helper

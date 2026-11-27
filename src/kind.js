@@ -1,11 +1,12 @@
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 
+import { isPluginPackage } from '@nera-static/plugin-utils/packages'
+import { isPlainObject } from '@nera-static/plugin-utils/values'
+
 const SCOPE = '@nera-static/'
 const CORE = `${SCOPE}core`
 const CLI = `${SCOPE}nera`
-const PLUGIN_PREFIX = `${SCOPE}plugin-`
-const PLUGIN_UTILS = `${SCOPE}plugin-utils`
 const THEME_PREFIX = `${SCOPE}theme-`
 
 /**
@@ -44,7 +45,7 @@ export function readPackage(root) {
         )
     }
 
-    if (!pkg || typeof pkg !== 'object' || Array.isArray(pkg)) {
+    if (!isPlainObject(pkg)) {
         throw new Error(`${file} must hold a JSON object: fix the file, then run nera-stan again`)
     }
 
@@ -62,7 +63,7 @@ export function readPackage(root) {
  */
 export function kindOf(pkg) {
     const name = typeof pkg.name === 'string' ? pkg.name : ''
-    const nera = pkg.nera && typeof pkg.nera === 'object' ? pkg.nera : {}
+    const nera = isPlainObject(pkg.nera) ? pkg.nera : {}
 
     if (name === CORE) {
         return 'core'
@@ -73,7 +74,7 @@ export function kindOf(pkg) {
     if (name.startsWith(THEME_PREFIX) || nera.generator !== undefined) {
         return 'theme'
     }
-    if (name.startsWith(PLUGIN_PREFIX) && name !== PLUGIN_UTILS) {
+    if (isPluginPackage(name)) {
         return 'plugin'
     }
     if (!name.startsWith(SCOPE) && dependsOn(pkg, CLI)) {
@@ -96,6 +97,6 @@ export function detectKind(root) {
 function dependsOn(pkg, name) {
     return ['dependencies', 'devDependencies'].some((field) => {
         const deps = pkg[field]
-        return Boolean(deps && typeof deps === 'object' && Object.hasOwn(deps, name))
+        return isPlainObject(deps) && Object.hasOwn(deps, name)
     })
 }
