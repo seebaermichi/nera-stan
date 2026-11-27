@@ -1,6 +1,6 @@
 {
     "name": "@nera-static/stan",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "description": "The handwriting check of a Nera repo: ESLint with the Nera rules, one report format, one exit code.",
     "type": "module",
     "bin": {

@@ -37,6 +37,14 @@ Then point the repo's `lint` script at it:
 
 `npm run lint` now checks the whole repo. The fleet's husky hooks run it before every commit (`pre-commit`: `npm run lint`) and the tests before every push (`pre-push`: `npx vitest run`). `test.yml` and `publish.yml` run `npm run lint`, so CI refuses what fails.
 
+### Moving an existing repo to nera-stan
+
+1. Install it and point `lint` at it, as above.
+2. Replace the repo's `eslint.config.js` with the editor export (see [Editor integration](#editor-integration)) and remove the ESLint packages from its own `devDependencies`: nera-stan brings them.
+3. Run `npx nera-stan --fix` once, then run `npx nera-stan` again. A fix can create a new finding: re-indenting a block can push a line past `max-len`.
+4. Fix what is left by hand. Generated or vendored files that are not Nera code go into `nera-stan.ignores` (see [Ignored paths](#ignored-paths)); a single deliberate line gets an `eslint-disable-next-line <rule> -- <reason>` comment.
+5. Run the tests, then commit the sweep on its own, so the formatting changes stay apart from real ones.
+
 ## 🧩 Usage
 
 ```bash
