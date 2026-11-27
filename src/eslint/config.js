@@ -9,6 +9,7 @@ import globals from 'globals'
 
 import { HELPER_REPOS, helperNames } from '../helper-names.js'
 import { kindOf, readPackage } from '../kind.js'
+import { entryFile, publishedPatterns } from '../repo-files.js'
 import nera from '../rules/index.js'
 
 /** The package.json key that holds a repo's exceptions (D4). */
@@ -65,7 +66,16 @@ export function createConfig({
             },
             linterOptions: { reportUnusedDisableDirectives: 'error' },
             plugins: { '@stylistic': stylistic, n, nera },
-            settings: { nera: { kind: kindOf(pkg), helpers } },
+            settings: {
+                nera: {
+                    kind: kindOf(pkg),
+                    name: pkg.name,
+                    root,
+                    entry: entryFile(pkg),
+                    published: publishedPatterns(pkg),
+                    helpers,
+                },
+            },
             rules: {
                 '@stylistic/indent': ['error', 4],
                 '@stylistic/semi': ['error', 'never'],
@@ -88,6 +98,9 @@ export function createConfig({
                 'no-unused-vars': 'error',
                 'n/prefer-node-protocol': 'error',
                 'nera/no-local-helper': HELPER_REPOS.includes(pkg.name) ? 'off' : 'error',
+                'nera/shared-logger': 'error',
+                'nera/no-copied-from': 'error',
+                'nera/hook-shape': 'error',
             },
         },
         {
