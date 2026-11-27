@@ -33,6 +33,29 @@ const VIEW_SCRIPTS = ['views/**/*.{js,mjs}']
 const TESTS = ['test/**/*.{js,mjs,cjs}', '**/*.test.{js,mjs,cjs}']
 
 /**
+ * The flat config objects that leave a file unchecked: `ALWAYS_IGNORED`, the repo's
+ * `.gitignore` and `nera-stan.ignores`. Every check that lets ESLint find its files
+ * starts from these, so code and templates are ignored alike.
+ *
+ * @param {object} options
+ * @param {string} options.root - The checked repo's root directory.
+ * @param {{ ignores: string[] }} options.settings - The repo's `nera-stan` settings.
+ * @returns {object[]}
+ */
+export function ignoreConfigs({ root, settings }) {
+    const gitignore = path.join(root, '.gitignore')
+    return [
+        { name: 'nera-stan/ignores', ignores: [...ALWAYS_IGNORED] },
+        ...(existsSync(gitignore)
+            ? [includeIgnoreFile(gitignore, { name: 'nera-stan/gitignore', gitignoreResolution: true })]
+            : []),
+        ...(settings.ignores.length > 0
+            ? [{ name: 'nera-stan/package-ignores', ignores: [...settings.ignores] }]
+            : []),
+    ]
+}
+
+/**
  * Build the flat ESLint config nera-stan checks a repo with (D3, D4).
  *
  * @param {object} [options]
@@ -54,16 +77,8 @@ export function createConfig({
     testHelpers = testHelperNames({ root }),
     settings = readSettings(pkg, root),
 } = {}) {
-    const gitignore = path.join(root, '.gitignore')
-
     const config = [
-        { name: 'nera-stan/ignores', ignores: [...ALWAYS_IGNORED] },
-        ...(existsSync(gitignore)
-            ? [includeIgnoreFile(gitignore, { name: 'nera-stan/gitignore', gitignoreResolution: true })]
-            : []),
-        ...(settings.ignores.length > 0
-            ? [{ name: 'nera-stan/package-ignores', ignores: [...settings.ignores] }]
-            : []),
+        ...ignoreConfigs({ root, settings }),
         { name: 'nera-stan/recommended', files: [SCRIPTS], ...js.configs.recommended },
         {
             name: 'nera-stan/base',

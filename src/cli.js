@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url'
 import { parseArgs as parseNodeArgs } from 'node:util'
 
 import { cssCheck } from './checks/css.js'
+import { pugCheck } from './checks/pug.js'
 import { eslintCheck } from './eslint/check.js'
 import { readPackage } from './kind.js'
 import { assertKnownRules, readSettings } from './settings.js'
@@ -72,7 +73,7 @@ export function version() {
  * `nera-stan.skip` names any, `run` resolves to `{ findings }`, each finding
  * `{ file, line, column?, rule, message, fixable }`, with `file` relative to the repo root.
  */
-export const CHECKS = Object.freeze([eslintCheck, cssCheck])
+export const CHECKS = Object.freeze([eslintCheck, cssCheck, pugCheck])
 
 /**
  * Check the repo at `dir` with every check and merge their findings into one report.
