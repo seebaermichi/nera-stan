@@ -3,23 +3,23 @@
     "version": "1.0.1",
     "description": "The handwriting check of a Nera repo: ESLint with the Nera rules, one report format, one exit code.",
     "type": "module",
-    "bin": {
-        "nera-stan": "bin/nera-stan.js"
-    },
     "exports": {
         ".": "./src/index.js",
         "./stylelint": "./src/stylelint/index.js"
+    },
+    "bin": {
+        "nera-stan": "bin/nera-stan.js"
+    },
+    "scripts": {
+        "lint": "node bin/nera-stan.js",
+        "test": "vitest",
+        "prepare": "husky"
     },
     "files": [
         "bin",
         "src",
         "CHANGELOG.md"
     ],
-    "scripts": {
-        "lint": "node bin/nera-stan.js",
-        "test": "vitest",
-        "prepare": "husky"
-    },
     "keywords": [
         "nera",
         "eslint",
@@ -41,10 +41,10 @@
     "publishConfig": {
         "access": "public"
     },
+    "sideEffects": false,
     "engines": {
         "node": "^22.13.0 || >=24"
     },
-    "sideEffects": false,
     "dependencies": {
         "@eslint-community/eslint-plugin-eslint-comments": "^4.8.1",
         "@eslint/js": "^10.0.1",

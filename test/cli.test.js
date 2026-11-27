@@ -20,13 +20,19 @@ let elsewhere
 beforeEach(() => {
     root = mkdtempSync(path.join(tmpdir(), 'nera-stan-cli-'))
     elsewhere = mkdtempSync(path.join(tmpdir(), 'nera-stan-cwd-'))
-    write('package.json', JSON.stringify({ name: '@nera-static/plugin-fixture', type: 'module' }))
+    writePackage({ name: '@nera-static/plugin-fixture', type: 'module' })
 })
 
 afterEach(() => {
     rmSync(root, { recursive: true, force: true })
     rmSync(elsewhere, { recursive: true, force: true })
 })
+
+/** Write a manifest the package check passes: `fields` plus `engines`, before the `nera-stan` key. */
+function writePackage({ 'nera-stan': settings, ...fields }) {
+    const manifest = { ...fields, engines: { node: '>=22.12.0' } }
+    write('package.json', JSON.stringify(settings === undefined ? manifest : { ...manifest, 'nera-stan': settings }))
+}
 
 function write(file, content) {
     const target = path.join(root, file)
@@ -220,10 +226,10 @@ describe('check runner', () => {
     })
 
     it('switches a skipped ESLint rule off, so it neither reports nor fixes', () => {
-        write('package.json', JSON.stringify({
+        writePackage({
             name: 'x',
             'nera-stan': { skip: { '@stylistic/arrow-parens': 'generated code', 'no-var': 'legacy' } },
-        }))
+        })
         write('index.js', 'var x = 1\nexport const twice = [x].map(y => y * 2);\n')
 
         const result = stan([root, '--fix'])
@@ -235,7 +241,7 @@ describe('check runner', () => {
     })
 
     it('exits 2 when skip names a rule id no check reports', () => {
-        write('package.json', JSON.stringify({ name: 'x', 'nera-stan': { skip: { 'css/made-up': 'typo' } } }))
+        writePackage({ name: 'x', 'nera-stan': { skip: { 'css/made-up': 'typo' } } })
         write('index.js', 'var x = 1\n')
         const result = stan([root])
         expect(result.stderr).toMatch(/"nera-stan\.skip" names rule ids no check reports, "css\/made-up"/)
@@ -244,7 +250,7 @@ describe('check runner', () => {
     })
 
     it('exits 2 on an unknown key in the nera-stan object', () => {
-        write('package.json', JSON.stringify({ name: 'x', 'nera-stan': { ignore: ['demo/'] } }))
+        writePackage({ name: 'x', 'nera-stan': { ignore: ['demo/'] } })
         const result = stan([root])
         expect(result.stderr).toMatch(/"nera-stan" allows only the keys "ignores", "variants", "skip", not "ignore"/)
         expect(result.status).toBe(2)
@@ -316,7 +322,7 @@ describe('what gets checked', () => {
     })
 
     it('skips the .gitignore paths, the nera-stan.ignores globs and the fixed ignores', () => {
-        write('package.json', JSON.stringify({ name: 'x', 'nera-stan': { ignores: ['test/markup/', 'demo/demo.js'] } }))
+        writePackage({ name: 'x', 'nera-stan': { ignores: ['test/markup/', 'demo/demo.js'] } })
         write('.gitignore', 'generated/\n/local.js\n')
         const bad = 'var x = 1;\n'
         for (const file of [

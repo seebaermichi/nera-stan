@@ -14,6 +14,9 @@ import editorConfig from '../src/stylelint/index.js'
 const BIN = fileURLToPath(new URL('../bin/nera-stan.js', import.meta.url))
 const CHECKS = [cssCheck]
 
+/** A manifest the package check passes, so the bin reports only this check's and ESLint's findings. */
+const CLEAN_PACKAGE = Object.freeze({ name: '@nera-static/plugin-consent', type: 'module', engines: { node: '>=22.12.0' } })
+
 let root
 let elsewhere
 
@@ -281,6 +284,7 @@ describe('--fix', () => {
 describe('the bin', () => {
     // A spawned bin loads ESLint and stylelint; under a parallel test run that can take seconds.
     it('reports CSS findings next to the code findings', { timeout: 20_000 }, () => {
+        write('package.json', JSON.stringify(CLEAN_PACKAGE))
         write('index.js', 'export const twice = [1].map(x => x * 2)\n')
         write('assets/a.css', css('.Box'))
         const { stdout, status } = spawnSync(process.execPath, [BIN, root], { cwd: elsewhere, encoding: 'utf8' })

@@ -25,7 +25,11 @@ let root
 
 beforeEach(() => {
     root = mkdtempSync(path.join(tmpdir(), 'nera-stan-helper-'))
-    write('package.json', JSON.stringify({ name: '@nera-static/plugin-fixture', type: 'module' }))
+    write('package.json', JSON.stringify({
+        name: '@nera-static/plugin-fixture',
+        type: 'module',
+        engines: { node: '>=22.12.0' },
+    }))
 })
 
 afterEach(() => {
@@ -173,7 +177,11 @@ describe('where it applies', () => {
         const flagged = await lint(root)
         expect(flagged.findings.map(({ rule }) => rule)).toEqual([RULE])
 
-        write('package.json', JSON.stringify({ name: '@nera-static/plugin-utils', type: 'module' }))
+        write('package.json', JSON.stringify({
+            name: '@nera-static/plugin-utils',
+            type: 'module',
+            engines: { node: '>=22.12.0' },
+        }))
         expect((await lint(root)).findings).toEqual([])
     })
 })
