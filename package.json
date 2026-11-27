@@ -15,7 +15,7 @@
         "CHANGELOG.md"
     ],
     "scripts": {
-        "lint": "eslint .",
+        "lint": "node bin/nera-stan.js",
         "test": "vitest",
         "prepare": "husky"
     },
@@ -45,7 +45,6 @@
     },
     "sideEffects": false,
     "dependencies": {
-        "@eslint/compat": "^2.1.1",
         "@eslint/js": "^10.0.1",
         "@nera-static/plugin-utils": "^1.6.1",
         "@stylistic/eslint-plugin": "^6.0.1",
