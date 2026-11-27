@@ -1,0 +1,104 @@
+name: 📦 Publish to npm
+
+# Publishes when a version tag is pushed:
+#   npm version <patch|minor|major> && git push --follow-tags
+#
+# Authentication is npm trusted publishing (OIDC). There is no token
+# stored anywhere — GitHub mints a short-lived, workflow-scoped
+# credential per run. This requires a matching Trusted Publisher entry
+# in the package settings on npmjs.com, pointing at this repository and
+# at this filename (publish.yml).
+
+on:
+    push:
+        tags:
+            - 'v*'
+
+permissions:
+    contents: read
+
+# Each job gets only what it needs: `publish` the OIDC token for npm, `release`
+# the `contents: write` that creates the GitHub Release.
+
+jobs:
+    publish:
+        runs-on: ubuntu-latest
+
+        permissions:
+            id-token: write # required for OIDC — without it, publish falls back to a token and fails
+            contents: read
+
+        steps:
+            - name: Checkout repository
+              uses: actions/checkout@v7
+
+            # Node 24 ships npm 11.x. Trusted publishing needs npm >= 11.5.1.
+            # `registry-url` is deliberately NOT set: it writes an _authToken
+            # line into .npmrc which breaks OIDC when no NODE_AUTH_TOKEN is
+            # present (actions/setup-node#1551). npm defaults to the public
+            # registry regardless.
+            - name: Setup Node.js
+              uses: actions/setup-node@v7
+              with:
+                  node-version: '24'
+
+            - name: Pin npm to a version that supports OIDC
+              run: npm install -g npm@latest
+
+            - name: Install dependencies
+              run: npm ci
+
+            - name: Run tests
+              run: npx vitest run
+
+            - name: Lint
+              run: npm run lint
+
+            # Guards against tagging v1.3.0 while package.json still says
+            # 1.2.0 — npm would happily publish the wrong version.
+            - name: Verify tag matches package.json version
+              run: |
+                  TAG="${GITHUB_REF_NAME#v}"
+                  PKG="$(node -p "require('./package.json').version")"
+                  if [ "$TAG" != "$PKG" ]; then
+                    echo "::error::Tag $GITHUB_REF_NAME does not match package.json version $PKG"
+                    exit 1
+                  fi
+                  echo "Tag and package.json agree on $PKG"
+
+            - name: Publish
+              run: npm publish
+
+    # The Claude Desktop extension, attached to the tag's GitHub Release once
+    # the package is on npm (a failed bundle never holds back the package).
+    release:
+        needs: publish
+        runs-on: ubuntu-latest
+
+        permissions:
+            contents: write
+
+        steps:
+            # no token left in .git/config for the install scripts to find
+            - name: Checkout repository
+              uses: actions/checkout@v7
+              with:
+                  persist-credentials: false
+
+            - name: Setup Node.js
+              uses: actions/setup-node@v7
+              with:
+                  node-version: '24'
+
+            - name: Install dependencies
+              run: npm ci
+
+            # downloads the docs, installs the production dependencies for
+            # every Desktop platform plus npm itself, packs nera-mcp-<version>.mcpb
+            - name: Build the Claude Desktop extension
+              run: npm run mcpb
+
+            - name: Attach the extension to the GitHub Release
+              env:
+                  GH_TOKEN: ${{ github.token }}
+              run: gh release create "$GITHUB_REF_NAME" "nera-mcp-${GITHUB_REF_NAME#v}.mcpb" --title "$GITHUB_REF_NAME" --generate-notes --verify-tag

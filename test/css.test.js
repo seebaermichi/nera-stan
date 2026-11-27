@@ -24,7 +24,13 @@ const CLEAN_PACKAGE = Object.freeze({
     engines: { node: '>=22.12.0' },
     // Private, so the docs check asks for no README, CHANGELOG or LICENSE.
     private: true,
-    'nera-stan': { skip: { 'structure/plugin-tree': 'a css fixture, not a whole plugin' } },
+    'nera-stan': {
+        skip: {
+            'structure/plugin-tree': 'a css fixture, not a whole plugin',
+            'structure/canonical-file': 'a css fixture without the canonical files',
+            'structure/test-scripts': 'a css fixture without tests',
+        },
+    },
 })
 
 let root

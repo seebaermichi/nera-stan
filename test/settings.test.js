@@ -29,9 +29,24 @@ describe('readSettings', () => {
         expect(settings).toEqual({ ignores: ['test/markup/'], variants: {}, skip: { 'no-var': 'generated code' } })
     })
 
-    it('starts with no canonical file that has variants', () => {
-        expect(VARIANTS).toEqual({})
+    it('names the variants the inventory lists', () => {
+        expect(VARIANTS).toEqual({
+            '.github/workflows/test.yml': ['image-cache', 'windows-smoke', 'dist-check', 'validate-templates'],
+            '.github/workflows/publish.yml': ['image-cache', 'desktop-release', 'validate-templates'],
+            '.github/dependabot.yml': ['chokidar-major'],
+        })
         expect(SETTINGS_KEYS).toEqual(['ignores', 'variants', 'skip'])
+    })
+
+    it('returns a named variant', () => {
+        expect(settingsOf({ variants: { '.github/workflows/test.yml': 'image-cache' } }).variants)
+            .toEqual({ '.github/workflows/test.yml': 'image-cache' })
+    })
+
+    it('rejects a variant name the file does not have', () => {
+        expect(thrownBy(() => settingsOf({ variants: { '.github/dependabot.yml': 'image-cache' } })).message).toBe(
+            `${FILE}: "nera-stan.variants" sets ".github/dependabot.yml" to "image-cache": use one of "chokidar-major"`,
+        )
     })
 
     it.each([
@@ -61,7 +76,8 @@ describe('readSettings', () => {
     it('rejects a variant for a file without variants', () => {
         expect(thrownBy(() => settingsOf({ variants: { '.editorconfig': 'tabs' } })).message).toBe(
             `${FILE}: "nera-stan.variants" names ".editorconfig", which has no variants: remove the entry; ` +
-            'files with variants: none',
+            'files with variants: ".github/workflows/test.yml", ".github/workflows/publish.yml", ' +
+            '".github/dependabot.yml"',
         )
     })
 

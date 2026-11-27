@@ -291,8 +291,12 @@ function binEntries(bin) {
 /**
  * The manifest as JSON in the style of `text`: its indent (default 4 spaces), its line
  * ending, and a final newline when it had one.
+ *
+ * @param {object} pkg - The manifest to write.
+ * @param {string} text - The manifest's current text, whose style is kept.
+ * @returns {string}
  */
-function serialize(pkg, text) {
+export function serialize(pkg, text) {
     const indent = /^([ \t]+)"/m.exec(text)?.[1] ?? '    '
     const eol = text.includes('\r\n') ? '\r\n' : '\n'
     const json = JSON.stringify(pkg, null, indent).replaceAll('\n', eol)

@@ -9,10 +9,20 @@ export const CONFIG_KEY = 'nera-stan'
 export const SETTINGS_KEYS = Object.freeze(['ignores', 'variants', 'skip'])
 
 /**
- * The named variants of the canonical files, as `{ <canonical file>: [<variant>, ...] }`.
- * A repo picks one through `nera-stan.variants`; the README lists every entry.
+ * The named variants of the canonical files, as `{ <canonical file>: [<variant>, ...] }`:
+ * the deviations the 2026-11-27 inventory names (4-tooling-themes §1.4). A repo picks one
+ * through `nera-stan.variants`; the README lists every entry. `image-cache`: the
+ * `actions/cache` step for plugin-images' `.nera-cache` (theme-ansitz, theme-umwege and
+ * their starters); `windows-smoke`, `desktop-release`: nera-mcp's Windows job and release
+ * job; `dist-check`: highlightjs-pug's stale-`dist/` check; `validate-templates`:
+ * theme-example, which compiles its templates instead of linting and testing;
+ * `chokidar-major`: nera-cli's Dependabot ignore of chokidar majors.
  */
-export const VARIANTS = Object.freeze({})
+export const VARIANTS = Object.freeze({
+    '.github/workflows/test.yml': Object.freeze(['image-cache', 'windows-smoke', 'dist-check', 'validate-templates']),
+    '.github/workflows/publish.yml': Object.freeze(['image-cache', 'desktop-release', 'validate-templates']),
+    '.github/dependabot.yml': Object.freeze(['chokidar-major']),
+})
 
 /**
  * Read and validate the `nera-stan` key of a parsed `package.json`. Rule ids under

@@ -1,13 +1,11 @@
-import { readFileSync, realpathSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import path from 'node:path'
 
-import { isInside } from '@nera-static/plugin-utils/urls'
-import { ESLint } from 'eslint'
 import lex from 'pug-lexer'
 import parse from 'pug-parser'
 
 import { BEM_HINT, CLASS_NAME } from '../bem.js'
-import { ignoreConfigs } from '../eslint/config.js'
+import { listFiles } from '../eslint/files.js'
 import { repoFile } from '../repo-files.js'
 
 /** The files the Pug check reads. */
@@ -36,13 +34,6 @@ const DOUBLE_QUOTED = /^"((?:[^"\\]|\\.)*)"$/
 
 /** An attribute value that is one quoted string literal and nothing else. */
 const STRING_LITERAL = /^(['"])((?:(?!\1)[^\\]|\\.)*)\1$/
-
-/**
- * Lets ESLint find the Pug files without parsing them: no code block, no message.
- * ESLint is used only to list the files, so `.gitignore`, `ALWAYS_IGNORED` and
- * `nera-stan.ignores` mean the same for templates as for code.
- */
-const LIST_ONLY = Object.freeze({ preprocess: () => [], postprocess: () => [] })
 
 /**
  * The Pug check (D6): every template is lexed and parsed, never linked, so an `include`
@@ -74,20 +65,7 @@ export const pugCheck = Object.freeze({
      *     message: string, fixable: boolean }[] }>}
      */
     async run({ root, settings }) {
-        const eslint = new ESLint({
-            cwd: root,
-            overrideConfigFile: true,
-            overrideConfig: [
-                ...ignoreConfigs({ root, settings }),
-                { name: 'nera-stan/pug-files', files: [PUG_FILES], processor: LIST_ONLY },
-            ],
-            errorOnUnmatchedPattern: false,
-        })
-        const realRoot = realpathSync(root)
-        const files = (await eslint.lintFiles([PUG_FILES]))
-            .map((result) => result.filePath)
-            .filter((file) => isInside(realRoot, realpathSync(file), { self: false }))
-
+        const files = await listFiles({ root, settings }, PUG_FILES)
         const findings = files.flatMap((file) => checkTemplate(readFileSync(file, 'utf8'), file)
             .map((finding) => ({ file: repoFile(root, file), fixable: false, ...finding })))
         return { findings }

@@ -2,6 +2,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs as parseNodeArgs } from 'node:util'
 
+import { canonicalCheck } from './checks/canonical.js'
 import { cssCheck } from './checks/css.js'
 import { docsCheck } from './checks/docs.js'
 import { packageCheck } from './checks/package.js'
@@ -75,8 +76,17 @@ export function version() {
  * `rules` returns (or resolves to) every rule id it can report and is called only when
  * `nera-stan.skip` names any, `run` resolves to `{ findings }`, each finding
  * `{ file, line, column?, rule, message, fixable }`, with `file` relative to the repo root.
+ * The canonical check comes after the package check, since both may rewrite `package.json`.
  */
-export const CHECKS = Object.freeze([eslintCheck, cssCheck, pugCheck, packageCheck, treeCheck, docsCheck])
+export const CHECKS = Object.freeze([
+    eslintCheck,
+    cssCheck,
+    pugCheck,
+    packageCheck,
+    treeCheck,
+    docsCheck,
+    canonicalCheck,
+])
 
 /**
  * Check the repo at `dir` with every check and merge their findings into one report.

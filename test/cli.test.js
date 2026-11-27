@@ -32,13 +32,21 @@ afterEach(() => {
     rmSync(elsewhere, { recursive: true, force: true })
 })
 
+/** The structure rules a code-check fixture, which carries no canonical files and no tests, skips. */
+const FIXTURE_SKIPS = Object.freeze({
+    'structure/canonical-file': 'a code-check fixture without the canonical files',
+    'structure/test-scripts': 'a code-check fixture without tests',
+})
+
 /**
  * Write a manifest the package check passes: `fields` plus `engines`, before the `nera-stan` key.
- * It is `private`, so the docs check asks for no README, CHANGELOG or LICENSE of a code-check fixture.
+ * It is `private`, so the docs check asks for no README, CHANGELOG or LICENSE of a code-check fixture,
+ * and it skips `FIXTURE_SKIPS` next to the `skip` entries a test gives.
  */
-function writePackage({ 'nera-stan': settings, ...fields }) {
+function writePackage({ 'nera-stan': settings = {}, ...fields }) {
     const manifest = { ...fields, engines: { node: '>=22.12.0' }, private: true }
-    write('package.json', JSON.stringify(settings === undefined ? manifest : { ...manifest, 'nera-stan': settings }))
+    const skip = { ...FIXTURE_SKIPS, ...settings.skip }
+    write('package.json', JSON.stringify({ ...manifest, 'nera-stan': { ...settings, skip } }))
 }
 
 function write(file, content) {
