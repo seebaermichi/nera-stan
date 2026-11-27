@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import path from 'node:path'
 
 import { isPluginPackage } from '@nera-static/plugin-utils/packages'
@@ -7,7 +7,8 @@ import { isPlainObject, isText } from '@nera-static/plugin-utils/values'
 import * as espree from 'espree'
 
 import { kindOf } from '../kind.js'
-import { entryFile, isPublished, normalize, publishedPatterns } from '../repo-files.js'
+import { headings } from '../markdown.js'
+import { entryFile, isDirectory, isPublished, normalize, publishedPatterns } from '../repo-files.js'
 import { HOOKS } from '../rules/hook-shape.js'
 import { STRUCTURE_PREFIX, keyLines } from './package.js'
 
@@ -50,8 +51,6 @@ const CSS_URL = /url\(\s*(['"]?)([^'")]+)\1\s*\)/g
 const CSS_COMMENT = /\/\*[\s\S]*?\*\//g
 const REMOTE_URL = /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i
 const LICENCE_FILE = /^(?:OFL|LICEN[CS]E|COPYING)/i
-const FENCE = /^(?:```|~~~)/
-const H2 = /^## /
 const SKIPPED_DIRS = new Set(['node_modules', '.git'])
 
 /**
@@ -447,15 +446,10 @@ function firstSteps(root) {
         }]
     }
 
-    let fenced = false
-    let last = null
-    readFileSync(file, 'utf8').split(/\r?\n/).forEach((text, index) => {
-        if (FENCE.test(text)) {
-            fenced = !fenced
-        } else if (!fenced && H2.test(text)) {
-            last = { text: text.trimEnd(), line: index + 1 }
-        }
-    })
+    const last = headings(readFileSync(file, 'utf8'))
+        .filter(({ level }) => level === 2)
+        .map(({ text, line }) => ({ text: `## ${text}`, line }))
+        .at(-1)
     if (last?.text === FIRST_STEPS) {
         return []
     }
@@ -534,14 +528,6 @@ function filesUnder(base, dir) {
     }
     walk(dir)
     return files.sort()
-}
-
-function isDirectory(base, dir) {
-    try {
-        return statSync(path.join(base, dir)).isDirectory()
-    } catch {
-        return false
-    }
 }
 
 function packageLines(root) {

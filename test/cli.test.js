@@ -32,9 +32,12 @@ afterEach(() => {
     rmSync(elsewhere, { recursive: true, force: true })
 })
 
-/** Write a manifest the package check passes: `fields` plus `engines`, before the `nera-stan` key. */
+/**
+ * Write a manifest the package check passes: `fields` plus `engines`, before the `nera-stan` key.
+ * It is `private`, so the docs check asks for no README, CHANGELOG or LICENSE of a code-check fixture.
+ */
 function writePackage({ 'nera-stan': settings, ...fields }) {
-    const manifest = { ...fields, engines: { node: '>=22.12.0' } }
+    const manifest = { ...fields, engines: { node: '>=22.12.0' }, private: true }
     write('package.json', JSON.stringify(settings === undefined ? manifest : { ...manifest, 'nera-stan': settings }))
 }
 

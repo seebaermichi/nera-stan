@@ -19,6 +19,8 @@ const CLEAN_PACKAGE = Object.freeze({
     name: '@nera-static/plugin-consent',
     type: 'module',
     engines: { node: '>=22.12.0' },
+    // Private, so the docs check asks for no README, CHANGELOG or LICENSE.
+    private: true,
     'nera-stan': { skip: { 'structure/plugin-tree': 'a pug fixture, not a whole plugin' } },
 })
 

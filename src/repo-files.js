@@ -1,3 +1,4 @@
+import { statSync } from 'node:fs'
 import path from 'node:path'
 
 import { escapeRegExp } from '@nera-static/plugin-utils/html'
@@ -102,6 +103,21 @@ function globToRegExp(pattern) {
     const source = pattern.split(/(\*\*\/|\*\*|\*|\?)/)
         .map((part) => GLOB_PARTS[part] ?? escapeRegExp(part)).join('')
     return new RegExp(`^${source}(?:/.*)?$`)
+}
+
+/**
+ * Whether `<base>/<dir>` is a directory.
+ *
+ * @param {string} base - A directory.
+ * @param {string} dir - A path relative to `base`.
+ * @returns {boolean}
+ */
+export function isDirectory(base, dir) {
+    try {
+        return statSync(path.join(base, dir)).isDirectory()
+    } catch {
+        return false
+    }
 }
 
 /** A `files`/`bin` path without its leading `./`. */
