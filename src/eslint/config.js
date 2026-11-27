@@ -11,6 +11,7 @@ import { HELPER_REPOS, helperNames } from '../helper-names.js'
 import { kindOf, readPackage } from '../kind.js'
 import { entryFile, publishedPatterns } from '../repo-files.js'
 import nera from '../rules/index.js'
+import { TEST_UTILS, testHelperNames } from '../test-helper-names.js'
 
 /** The package.json key that holds a repo's exceptions (D4). */
 export const CONFIG_KEY = 'nera-stan'
@@ -38,6 +39,8 @@ const TESTS = ['test/**/*.{js,mjs,cjs}', '**/*.test.{js,mjs,cjs}']
  * @param {object} [options.pkg] - The repo's parsed `package.json`; read from `root` when absent.
  * @param {Record<string, string>} [options.helpers] - The plugin-utils export names and their import
  *     specifiers, for `nera/no-local-helper`; collected from nera-stan's and the repo's copies when absent.
+ * @param {Record<string, string>} [options.testHelpers] - The test-utils helper names and their import
+ *     specifiers, for `nera/test-helpers`; the shipped list and the repo's installed copy when absent.
  * @returns {object[]} The flat config array.
  * @throws {Error} When `package.json` is missing or invalid, or its `nera-stan` key is not
  *     an object whose `ignores` is a list of globs.
@@ -46,6 +49,7 @@ export function createConfig({
     root = process.cwd(),
     pkg = readPackage(root),
     helpers = helperNames({ root }),
+    testHelpers = testHelperNames({ root }),
 } = {}) {
     const gitignore = path.join(root, '.gitignore')
 
@@ -74,6 +78,7 @@ export function createConfig({
                     entry: entryFile(pkg),
                     published: publishedPatterns(pkg),
                     helpers,
+                    testHelpers,
                 },
             },
             rules: {
@@ -101,6 +106,10 @@ export function createConfig({
                 'nera/shared-logger': 'error',
                 'nera/no-copied-from': 'error',
                 'nera/hook-shape': 'error',
+                'nera/test-no-chdir': 'error',
+                'nera/test-no-cwd-path': 'error',
+                'nera/test-name': 'error',
+                'nera/test-helpers': pkg.name === TEST_UTILS ? 'off' : 'error',
             },
         },
         {

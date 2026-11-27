@@ -5,6 +5,7 @@ import hookShape from './hook-shape.js'
 import noCopiedFrom from './no-copied-from.js'
 import noLocalHelper from './no-local-helper.js'
 import sharedLogger from './shared-logger.js'
+import testRules from './test-rules.js'
 
 const { name, version } = readPackage(fileURLToPath(new URL('../..', import.meta.url)))
 
@@ -20,5 +21,6 @@ export default {
         'no-copied-from': noCopiedFrom,
         'no-local-helper': noLocalHelper,
         'shared-logger': sharedLogger,
+        ...testRules,
     },
 }

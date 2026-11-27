@@ -1,4 +1,5 @@
 import { isRuntimeFile, repoFile } from '../repo-files.js'
+import { globalReferences } from './scope.js'
 
 /**
  * `nera/shared-logger`: plugin runtime code logs through the shared logger of
@@ -46,14 +47,6 @@ export default {
             },
         }
     },
-}
-
-/** References to the global `name`, whether declared as a global or left unresolved; a local shadow is skipped. */
-function globalReferences(scope, name) {
-    const declared = scope.set.get(name)
-    return declared
-        ? declared.references
-        : scope.through.filter((reference) => reference.identifier.name === name)
 }
 
 function memberName(member) {

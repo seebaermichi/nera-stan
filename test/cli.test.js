@@ -256,9 +256,18 @@ describe('editor config', () => {
 
     it('records the repo kind, name, root, entry, published files and helper names in settings.nera', () => {
         const helpers = { slugify: '@nera-static/plugin-utils' }
-        const settings = createConfig({ root, helpers }).find((entry) => entry.settings)?.settings
+        const testHelpers = { tempDir: '@nera-static/test-utils' }
+        const settings = createConfig({ root, helpers, testHelpers }).find((entry) => entry.settings)?.settings
         expect(settings).toEqual({
-            nera: { kind: 'plugin', name: '@nera-static/plugin-fixture', root, entry: 'index.js', published: null, helpers },
+            nera: {
+                kind: 'plugin',
+                name: '@nera-static/plugin-fixture',
+                root,
+                entry: 'index.js',
+                published: null,
+                helpers,
+                testHelpers,
+            },
         })
     })
 
