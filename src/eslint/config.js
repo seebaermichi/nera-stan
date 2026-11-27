@@ -124,8 +124,9 @@ export function createConfig({
             languageOptions: { sourceType: 'commonjs' },
         },
         {
+            // A plugin's `views/*.js` is shipped to the site and runs in the visitor's browser.
             name: 'nera-stan/browser',
-            files: [BROWSER_SCRIPTS],
+            files: [BROWSER_SCRIPTS, ...VIEW_SCRIPTS],
             languageOptions: { globals: globals.browser },
         },
         {

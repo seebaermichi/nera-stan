@@ -95,12 +95,43 @@ function operands(node, operators) {
     return node ? [node] : []
 }
 
-/** `typeof x === 'object' && … && !Array.isArray(x)` on the same `x`. */
+/**
+ * `typeof x === 'object' && … && !Array.isArray(x)` on the same `x`, where every other
+ * term only narrows the type of `x` too: a check that also tests a property of `x`
+ * (`x['@context'] != null`) is a predicate of its own, not a copy of `isPlainObject`.
+ */
 function isPlainObjectCheck(expression, code) {
     const terms = operands(expression, ['&&'])
     const typed = terms.map(typeofObjectSubject).filter(Boolean).map((node) => code.getText(node))
     const notArrays = terms.map(notArraySubject).filter(Boolean).map((node) => code.getText(node))
-    return typed.some((subject) => notArrays.includes(subject))
+    const subject = typed.find((text) => notArrays.includes(text))
+    return subject !== undefined && terms.every((term) => {
+        const narrowed = typeofObjectSubject(term) ?? notArraySubject(term) ?? typeGuardSubject(term)
+        return narrowed !== null && code.getText(narrowed) === subject
+    })
+}
+
+/** The value a type-only guard tests: `x`, `!!x`, `x !== null`, `x != null`, `!(x instanceof Y)`. */
+function typeGuardSubject(node) {
+    if (node.type === 'Identifier' || node.type === 'MemberExpression') {
+        return node
+    }
+    if (node.type === 'UnaryExpression' && node.operator === '!') {
+        const inner = node.argument
+        if (inner.type === 'UnaryExpression' && inner.operator === '!') {
+            return inner.argument
+        }
+        return inner.type === 'BinaryExpression' && inner.operator === 'instanceof' ? inner.left : null
+    }
+    if (node.type !== 'BinaryExpression' || !['!==', '!='].includes(node.operator)) {
+        return null
+    }
+    const isNullish = (side) => (side.type === 'Literal' && side.value === null) ||
+        (side.type === 'Identifier' && side.name === 'undefined')
+    if (isNullish(node.right)) {
+        return node.left
+    }
+    return isNullish(node.left) ? node.right : null
 }
 
 function typeofObjectSubject(node) {

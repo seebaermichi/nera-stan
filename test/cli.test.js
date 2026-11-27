@@ -239,8 +239,9 @@ describe('what gets checked', () => {
         ])
     })
 
-    it('gives browser globals to assets and vitest globals to tests', () => {
+    it('gives browser globals to assets and plugin view scripts, vitest globals to tests', () => {
         write('assets/js/main.js', 'document.title = window.location.host\n')
+        write('views/search.js', 'export const doc = new DOMParser().parseFromString(document.title, \'text/html\')\n')
         write('test/a.test.js', "describe('a', () => it('runs', () => expect(1).toBe(1)))\n")
         write('src/a.js', 'export const title = document.title\n')
         const result = stan([root])

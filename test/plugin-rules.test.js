@@ -105,6 +105,22 @@ describe('nera/no-copied-from', () => {
         expect(await check(RULE, code)).toEqual([])
     })
 
+    it('passes "copied from" that names no source of code', async () => {
+        const code = '// Give a new language its own entry,\n// copied from language `from`: core falls back.\n' +
+            '/* Every byte outside those ranges is copied from the source, so it cannot drift. */\n' +
+            'export const a = 1\n'
+        expect(await check(RULE, code)).toEqual([])
+    })
+
+    it('flags a note wrapped over two line comments once, and "the <name> plugin"', async () => {
+        const code = '// The plugin fails loudly instead (copied from\n// plugin-code-blocks, its D7). More.\n' +
+            'export const a = 1\n// Copied from the sitemap plugin.\n'
+        expect((await check(RULE, code)).map(({ line, message }) => [line, message.split('" marks')[0]])).toEqual([
+            [1, 'comment "copied from plugin-code-blocks, its D7'],
+            [4, 'comment "Copied from the sitemap plugin'],
+        ])
+    })
+
     it('flags a roadmap reference in a comment, a string and a template of a published file', async () => {
         const code = '// See ROADMAP.md, D3.\nexport const a = \'ROADMAP-core.md\'\nexport const b = `in ROADMAP §4 ${a}`\n'
         expect(await check(RULE, code)).toEqual([

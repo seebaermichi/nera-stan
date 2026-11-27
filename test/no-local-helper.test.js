@@ -102,6 +102,19 @@ describe('by shape', () => {
         expect(await check(code)).toEqual([])
     })
 
+    it('flags a plain-object check with further type-only guards', async () => {
+        const code = 'export const isMap = (v) => v != null && !!v && typeof v === \'object\' && ' +
+            '!Array.isArray(v) && !(v instanceof Date)\n'
+        expect((await check(code)).map(({ message }) => message.split(' (')[0]))
+            .toEqual(['`isMap` hand-rolls `isPlainObject`'])
+    })
+
+    it('passes a predicate that also tests a property of the value', async () => {
+        const code = 'export const hasContext = (node) =>\n' +
+            "    node !== null && typeof node === 'object' && !Array.isArray(node) && node['@context'] != null\n"
+        expect(await check(code)).toEqual([])
+    })
+
     it('passes a check on two different values', async () => {
         expect(await check("export const both = (a, b) => typeof a === 'object' && !Array.isArray(b)\n")).toEqual([])
     })
