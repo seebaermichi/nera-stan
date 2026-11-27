@@ -254,9 +254,10 @@ describe('editor config', () => {
         expect([...nera]).toEqual(createConfig())
     })
 
-    it('records the repo kind in settings.nera.kind', () => {
-        const settings = createConfig({ root }).find((entry) => entry.settings)?.settings
-        expect(settings).toEqual({ nera: { kind: 'plugin' } })
+    it('records the repo kind and the helper names in settings.nera', () => {
+        const helpers = { slugify: '@nera-static/plugin-utils' }
+        const settings = createConfig({ root, helpers }).find((entry) => entry.settings)?.settings
+        expect(settings).toEqual({ nera: { kind: 'plugin', helpers } })
     })
 
     it('ignores the fixed paths', () => {

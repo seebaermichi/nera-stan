@@ -7,7 +7,9 @@ import { includeIgnoreFile } from 'eslint/config'
 import n from 'eslint-plugin-n'
 import globals from 'globals'
 
+import { HELPER_REPOS, helperNames } from '../helper-names.js'
 import { kindOf, readPackage } from '../kind.js'
+import nera from '../rules/index.js'
 
 /** The package.json key that holds a repo's exceptions (D4). */
 export const CONFIG_KEY = 'nera-stan'
@@ -24,6 +26,7 @@ export const ALWAYS_IGNORED = Object.freeze([
 
 const SCRIPTS = '**/*.{js,mjs,cjs}'
 const BROWSER_SCRIPTS = '**/assets/**/*.{js,mjs}'
+const VIEW_SCRIPTS = ['views/**/*.{js,mjs}']
 const TESTS = ['test/**/*.{js,mjs,cjs}', '**/*.test.{js,mjs,cjs}']
 
 /**
@@ -32,11 +35,17 @@ const TESTS = ['test/**/*.{js,mjs,cjs}', '**/*.test.{js,mjs,cjs}']
  * @param {object} [options]
  * @param {string} [options.root=process.cwd()] - The checked repo's root directory.
  * @param {object} [options.pkg] - The repo's parsed `package.json`; read from `root` when absent.
+ * @param {Record<string, string>} [options.helpers] - The plugin-utils export names and their import
+ *     specifiers, for `nera/no-local-helper`; collected from nera-stan's and the repo's copies when absent.
  * @returns {object[]} The flat config array.
  * @throws {Error} When `package.json` is missing or invalid, or its `nera-stan` key is not
  *     an object whose `ignores` is a list of globs.
  */
-export function createConfig({ root = process.cwd(), pkg = readPackage(root) } = {}) {
+export function createConfig({
+    root = process.cwd(),
+    pkg = readPackage(root),
+    helpers = helperNames({ root }),
+} = {}) {
     const gitignore = path.join(root, '.gitignore')
 
     return [
@@ -55,8 +64,8 @@ export function createConfig({ root = process.cwd(), pkg = readPackage(root) } =
                 globals: globals.node,
             },
             linterOptions: { reportUnusedDisableDirectives: 'error' },
-            plugins: { '@stylistic': stylistic, n },
-            settings: { nera: { kind: kindOf(pkg) } },
+            plugins: { '@stylistic': stylistic, n, nera },
+            settings: { nera: { kind: kindOf(pkg), helpers } },
             rules: {
                 '@stylistic/indent': ['error', 4],
                 '@stylistic/semi': ['error', 'never'],
@@ -78,7 +87,14 @@ export function createConfig({ root = process.cwd(), pkg = readPackage(root) } =
                 'no-var': 'error',
                 'no-unused-vars': 'error',
                 'n/prefer-node-protocol': 'error',
+                'nera/no-local-helper': HELPER_REPOS.includes(pkg.name) ? 'off' : 'error',
             },
+        },
+        {
+            // Browser scripts cannot import plugin-utils without a bundler.
+            name: 'nera-stan/browser-helpers',
+            files: [BROWSER_SCRIPTS, ...VIEW_SCRIPTS],
+            rules: { 'nera/no-local-helper': 'off' },
         },
         {
             name: 'nera-stan/commonjs',
