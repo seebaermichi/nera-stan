@@ -11,8 +11,16 @@ import { lint } from '../src/cli.js'
 const BIN = fileURLToPath(new URL('../bin/nera-stan.js', import.meta.url))
 const CHECKS = [pugCheck]
 
-/** A manifest the package check passes, so the bin reports only this check's and ESLint's findings. */
-const CLEAN_PACKAGE = Object.freeze({ name: '@nera-static/plugin-consent', type: 'module', engines: { node: '>=22.12.0' } })
+/**
+ * A manifest the package check passes, with the plugin tree skipped, so the bin reports only this
+ * check's and ESLint's findings.
+ */
+const CLEAN_PACKAGE = Object.freeze({
+    name: '@nera-static/plugin-consent',
+    type: 'module',
+    engines: { node: '>=22.12.0' },
+    'nera-stan': { skip: { 'structure/plugin-tree': 'a pug fixture, not a whole plugin' } },
+})
 
 let root
 let elsewhere

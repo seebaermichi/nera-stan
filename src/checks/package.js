@@ -306,7 +306,7 @@ function serialize(pkg, text) {
  * @param {string} text - The manifest's text.
  * @returns {(...keys: string[]) => number}
  */
-function keyLines(text) {
+export function keyLines(text) {
     const lines = new Map()
     let ast
     try {

@@ -20,7 +20,11 @@ let elsewhere
 beforeEach(() => {
     root = mkdtempSync(path.join(tmpdir(), 'nera-stan-cli-'))
     elsewhere = mkdtempSync(path.join(tmpdir(), 'nera-stan-cwd-'))
-    writePackage({ name: '@nera-static/plugin-fixture', type: 'module' })
+    writePackage({
+        name: '@nera-static/plugin-fixture',
+        type: 'module',
+        'nera-stan': { skip: { 'structure/plugin-tree': 'a code-check fixture, not a whole plugin' } },
+    })
 })
 
 afterEach(() => {
@@ -150,6 +154,11 @@ describe('exit codes and report', () => {
 })
 
 describe('check runner', () => {
+    beforeEach(() => {
+        // No nera-stan.skip: the fake checks below know none of the real rule ids.
+        write('package.json', JSON.stringify({ name: 'x' }))
+    })
+
     function fakeCheck(rule, findings) {
         return { name: rule, rules: () => [rule], run: async () => ({ findings }) }
     }

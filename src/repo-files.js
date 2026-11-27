@@ -104,7 +104,8 @@ function globToRegExp(pattern) {
     return new RegExp(`^${source}(?:/.*)?$`)
 }
 
-function normalize(entry) {
+/** A `files`/`bin` path without its leading `./`. */
+export function normalize(entry) {
     return entry.replace(/^\.\//, '')
 }
 

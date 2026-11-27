@@ -6,6 +6,7 @@ import { ESLint } from 'eslint'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import { lint } from '../src/cli.js'
+import { eslintCheck } from '../src/eslint/check.js'
 import { createConfig } from '../src/eslint/config.js'
 import { helperNames, packageExports } from '../src/helper-names.js'
 
@@ -174,7 +175,7 @@ describe('where it applies', () => {
     it('is off in the repo @nera-static/plugin-utils itself', async () => {
         installPluginUtils(VALUES_COPY)
         write('src/values.js', 'export function isPlainObject(value) {\n    return Boolean(value)\n}\n')
-        const flagged = await lint(root)
+        const flagged = await lint(root, { checks: [eslintCheck] })
         expect(flagged.findings.map(({ rule }) => rule)).toEqual([RULE])
 
         write('package.json', JSON.stringify({
@@ -182,7 +183,7 @@ describe('where it applies', () => {
             type: 'module',
             engines: { node: '>=22.12.0' },
         }))
-        expect((await lint(root)).findings).toEqual([])
+        expect((await lint(root, { checks: [eslintCheck] })).findings).toEqual([])
     })
 })
 
