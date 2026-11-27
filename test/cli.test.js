@@ -178,6 +178,25 @@ describe('check runner', () => {
         expect(result).toEqual({ findings: [{ file: 'a.css', line: 2, rule: 'b/rule', message: 'b' }], fixable: 0 })
     })
 
+    it('asks the checks for their rule ids only when nera-stan.skip names any', async () => {
+        let asked = 0
+        const check = {
+            name: 'counted',
+            rules: async () => {
+                asked += 1
+                return ['a/rule']
+            },
+            run: async () => ({ findings: [] }),
+        }
+
+        await lint(root, { checks: [check] })
+        expect(asked).toBe(0)
+
+        write('package.json', JSON.stringify({ name: 'x', 'nera-stan': { skip: { 'a/rule': 'a fixture' } } }))
+        await lint(root, { checks: [check] })
+        expect(asked).toBe(1)
+    })
+
     it('passes the root, package, settings and fix flag to every check', async () => {
         write('package.json', JSON.stringify({ name: 'x', 'nera-stan': { ignores: ['demo/'] } }))
         const seen = []

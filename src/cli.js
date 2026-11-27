@@ -2,6 +2,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs as parseNodeArgs } from 'node:util'
 
+import { cssCheck } from './checks/css.js'
 import { eslintCheck } from './eslint/check.js'
 import { readPackage } from './kind.js'
 import { assertKnownRules, readSettings } from './settings.js'
@@ -67,10 +68,11 @@ export function version() {
 
 /**
  * The checks `lint` runs, in order. A check is `{ name, rules(context), run(context) }`:
- * `rules` lists every rule id it can report, `run` resolves to `{ findings }`, each finding
+ * `rules` returns (or resolves to) every rule id it can report and is called only when
+ * `nera-stan.skip` names any, `run` resolves to `{ findings }`, each finding
  * `{ file, line, column?, rule, message, fixable }`, with `file` relative to the repo root.
  */
-export const CHECKS = Object.freeze([eslintCheck])
+export const CHECKS = Object.freeze([eslintCheck, cssCheck])
 
 /**
  * Check the repo at `dir` with every check and merge their findings into one report.
@@ -90,7 +92,10 @@ export async function lint(dir, { fix = false, checks = CHECKS } = {}) {
     const pkg = readPackage(root)
     const settings = readSettings(pkg, root)
     const context = { root, pkg, settings, fix }
-    assertKnownRules(settings, checks.flatMap((check) => check.rules(context)), root)
+    if (Object.keys(settings.skip).length > 0) {
+        const ruleIds = await Promise.all(checks.map((check) => check.rules(context)))
+        assertKnownRules(settings, ruleIds.flat(), root)
+    }
 
     const findings = []
     for (const check of checks) {
