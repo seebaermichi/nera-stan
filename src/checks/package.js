@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -8,7 +8,7 @@ import * as espree from 'espree'
 
 import { PLUGIN_UTILS } from '../helper-names.js'
 import { readPackage } from '../kind.js'
-import { isPublished, publishedPatterns } from '../repo-files.js'
+import { OUTSIDE_REPO, isPublished, publishedPatterns, writeInside } from '../repo-files.js'
 
 /** The prefix of every structure rule id (D4). */
 export const STRUCTURE_PREFIX = 'structure/'
@@ -31,6 +31,7 @@ export const PACKAGE_RULES = Object.freeze({
 export const KEY_ORDER = Object.freeze([
     'name',
     'version',
+    'private',
     'description',
     'main',
     'type',
@@ -73,7 +74,8 @@ const FIX_HINT = 'run nera-stan --fix'
  * package that is published (no `"private": true`), `CHANGELOG.md` in `files` and the forms
  * `npm pkg fix` writes for `bin` and `repository.url`. `--fix` (D7) reorders the keys, adds
  * `CHANGELOG.md` to `files` and writes the `npm pkg fix` forms; it keeps the file's indent,
- * line endings and final newline and changes no value.
+ * line endings and final newline and changes no value, and it never writes a `package.json`
+ * that leads out of the repo through a symlink.
  */
 export const packageCheck = Object.freeze({
     name: 'package',
@@ -108,7 +110,11 @@ export const packageCheck = Object.freeze({
 
         const fixed = fixPackage(pkg, active)
         const output = serialize(fixed, text)
-        writeFileSync(file, output)
+        if (!writeInside(root, FILE, output)) {
+            return { findings: findings.map((finding) => finding.fixable && active(finding.rule)
+                ? { ...finding, message: `${finding.message}, but ${OUTSIDE_REPO}` }
+                : finding) }
+        }
         return { findings: checkPackage(fixed, output) }
     },
 })

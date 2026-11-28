@@ -318,7 +318,7 @@ Text blocks (`p.`, `script.`, `style.`, comments), pipe text, dynamic attributes
 
 | Rule | Kinds | Checks | `--fix` |
 |---|---|---|---|
-| `structure/package-key-order` | all | the top-level keys of `package.json` in the order `name`, `version`, `description`, `main`, `type`, `exports`, `bin`, `scripts`, `files`, `keywords`, `author`, `license`, `repository`, `bugs`, `homepage`, `publishConfig`, `sideEffects`, `engines`, `nera`, `peerDependencies`, `dependencies`, `optionalDependencies`, `devDependencies`, then any other key in its own order | reorders, keeping the file's indent and line endings |
+| `structure/package-key-order` | all | the top-level keys of `package.json` in the order `name`, `version`, `private`, `description`, `main`, `type`, `exports`, `bin`, `scripts`, `files`, `keywords`, `author`, `license`, `repository`, `bugs`, `homepage`, `publishConfig`, `sideEffects`, `engines`, `nera`, `peerDependencies`, `dependencies`, `optionalDependencies`, `devDependencies`, then any other key in its own order | reorders, keeping the file's indent and line endings; never writes a `package.json` that is a symlink out of the repo |
 | `structure/engines` | all | `engines.node` is `>=22.12.0`, or `^22.13.0 \|\| >=24` where a dependency needs Node 22.13 | no |
 | `structure/plugin-utils-range` | all | a `@nera-static/plugin-utils` range, in any dependency field, is a caret range of the current major no lower than the one nera-stan depends on | no |
 | `structure/changelog-in-files` | published | `files` ships `CHANGELOG.md` | adds it |
@@ -339,7 +339,7 @@ Text blocks (`p.`, `script.`, `style.`, comments), pipe text, dynamic attributes
 The README outlines per kind:
 
 -   **plugin:** ✨ Features, 🚀 Installation, 🧩 Usage, ⚙️ Configuration, then any feature sections (plain headings without emoji), 🛠️ Template Publishing and 🎨 Styling (exactly when the plugin ships `views/`), 📊 Generated Output, the optional ⚠️ Warnings and Known limitations, 🧩 Compatibility, 🧪 Development, 🤝 Contributing, 📦 License
--   **theme:** Installation, Page types, Seams: where plugin output goes, the optional What a post may contain, External links in a new tab and Search, Configuration: `config/theme.yaml`, Translations, Overriding the theme, What your site must do, the optional Switching between the blog themes, Accessibility and privacy, Versioning, Development, License
+-   **theme:** Installation, Page types, the optional Business facts: `app.business` (the contract of the business themes), Seams: where plugin output goes, the optional What a post may contain, External links in a new tab and Search, Configuration: `config/theme.yaml`, Translations, Overriding the theme, What your site must do, the optional Switching between the blog themes, Accessibility and privacy, Versioning, Development, License
 -   **starter:** Usage, What you get, then any other sections, Requirements, License, and last First steps
 
 ### Canonical files

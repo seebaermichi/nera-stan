@@ -378,15 +378,24 @@ describe('structure/readme-outline', () => {
         writeRepo(THEME, withPackage(THEME, { repository: undefined }))
         expect(await report()).toEqual([])
 
-        const sections = THEME_SECTIONS.toSpliced(3, 1).toSpliced(5, 0, 'Search').toSpliced(2, 0, 'Business facts')
+        const sections = THEME_SECTIONS.toSpliced(3, 1).toSpliced(5, 0, 'Search').toSpliced(2, 0, 'Screenshots')
         const content = readme(sections, '@nera-static/theme-stack')
         writeRepo(THEME, { 'README.md': content })
 
         const findings = await report()
 
-        expect(findings.map(({ line }) => line)).toEqual([lineOf(content, '## Business facts'), lineOf(content, '## Search')])
+        expect(findings.map(({ line }) => line)).toEqual([lineOf(content, '## Screenshots'), lineOf(content, '## Search')])
         expect(findings[0].message).toContain('is not a section of a theme README')
         expect(findings[1].message).toContain('out of order: move it before "## Configuration: `config/theme.yaml`"')
+    })
+
+    it('passes the business contract\'s "## Business facts" section after "## Page types"', async () => {
+        const sections = THEME_SECTIONS.toSpliced(2, 0, 'Business facts: `app.business`')
+        writeRepo(THEME, {
+            ...withPackage(THEME, { repository: undefined }),
+            'README.md': readme(sections, '@nera-static/theme-stack'),
+        })
+        expect(await report()).toEqual([])
     })
 
     it('passes a starter README with an extra section and leaves "## First steps" to the tree check', async () => {

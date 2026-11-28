@@ -1,7 +1,8 @@
-import { statSync } from 'node:fs'
+import { lstatSync, mkdirSync, realpathSync, statSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 
 import { escapeRegExp } from '@nera-static/plugin-utils/html'
+import { isInside } from '@nera-static/plugin-utils/urls'
 import { isPlainObject } from '@nera-static/plugin-utils/values'
 
 /** Top-level folders that hold no plugin runtime code (D8). */
@@ -10,6 +11,10 @@ const TEST_FILE = /\.test\.[cm]?js$/
 const GLOB = /[*?]/
 const GLOB_PARTS = Object.freeze({ '**/': '(?:.*/)?', '**': '.*', '*': '[^/]*', '?': '[^/]' })
 const CONDITIONS = Object.freeze(['import', 'node', 'default'])
+
+/** What to do when `writeInside` refused a write. */
+export const OUTSIDE_REPO = 'nera-stan --fix writes only inside the repo, and this path leads out of it through a ' +
+    'symlink: replace the symlink with the file'
 
 /**
  * The path of `filename` relative to the repo root, with `/` separators.
@@ -115,6 +120,45 @@ function globToRegExp(pattern) {
 export function isDirectory(base, dir) {
     try {
         return statSync(path.join(base, dir)).isDirectory()
+    } catch {
+        return false
+    }
+}
+
+/**
+ * Write `text` to `<root>/<file>` when the target stays inside the repo, also through a
+ * symlinked folder or file; a dangling symlink on the way is never written through.
+ *
+ * @param {string} root - The repo's root directory.
+ * @param {string} file - A repo-relative path.
+ * @param {string} text - The file's new content.
+ * @returns {boolean} Whether the file was written.
+ */
+export function writeInside(root, file, text) {
+    const target = path.join(root, file)
+    let existing = target
+    while (!isEntry(existing)) {
+        existing = path.dirname(existing)
+    }
+    let real
+    try {
+        real = realpathSync(existing)
+    } catch {
+        return false
+    }
+    if (!isInside(realpathSync(root), real, { self: existing === root })) {
+        return false
+    }
+    mkdirSync(path.dirname(target), { recursive: true })
+    writeFileSync(target, text)
+    return true
+}
+
+/** Whether a path exists as a file, folder or symlink (a dangling one included). */
+function isEntry(target) {
+    try {
+        lstatSync(target)
+        return true
     } catch {
         return false
     }

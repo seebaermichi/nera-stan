@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -46,6 +46,12 @@ function readText() {
 /** A copy of `pkg` without `key`. */
 function without(pkg, key) {
     return Object.fromEntries(Object.entries(pkg).filter(([name]) => name !== key))
+}
+
+/** A copy of `pkg` with `"private": true` at its place, right after `version`. */
+function privately(pkg) {
+    const { name, version, ...rest } = pkg
+    return { name, version, private: true, ...rest }
 }
 
 /** Write a manifest with the given keys as 4-space JSON plus a final newline. */
@@ -112,7 +118,7 @@ describe('the package check', () => {
 
 describe('structure/package-key-order', () => {
     it('passes the skeleton order with other keys after it', async () => {
-        manifest({ ...CLEAN, private: false, 'nera-stan': { ignores: [] } })
+        manifest({ ...CLEAN, funding: 'https://github.com/sponsors/seebaermichi', 'nera-stan': { ignores: [] } })
         expect((await report()).lines).toEqual([])
     })
 
@@ -133,9 +139,18 @@ describe('structure/package-key-order', () => {
 
     it('reports a non-skeleton key placed before a skeleton key', async () => {
         const { name, ...rest } = CLEAN
-        manifest({ name, private: true, ...rest })
+        manifest({ name, funding: 'https://github.com/sponsors/seebaermichi', ...rest })
         expect((await report()).findings[0].message)
-            .toContain('key "private" is out of order: "private" is no skeleton key and belongs after every skeleton key')
+            .toContain('key "funding" is out of order: "funding" is no skeleton key and belongs after every skeleton key')
+    })
+
+    it('places private right after version', async () => {
+        manifest(privately(CLEAN))
+        expect((await report()).lines).toEqual([])
+
+        manifest({ ...CLEAN, private: true })
+        expect((await report()).findings[0].message)
+            .toContain('key "type" is out of order: "private" belongs here, before "type"')
     })
 
     it('orders nera after engines and optionalDependencies between dependencies and devDependencies', async () => {
@@ -173,6 +188,25 @@ describe('structure/package-key-order', () => {
         expect(text).toBe(JSON.stringify(CLEAN, null, '\t').replaceAll('\n', '\r\n'))
     })
 
+    it('never writes a package.json that is a symlink out of the repo, and says so', async () => {
+        const outside = mkdtempSync(path.join(tmpdir(), 'nera-stan-outside-'))
+        try {
+            const { name, ...rest } = CLEAN
+            const text = `${JSON.stringify({ ...rest, name }, null, 4)}\n`
+            const target = path.join(outside, 'package.json')
+            writeFileSync(target, text)
+            symlinkSync(target, path.join(root, 'package.json'))
+
+            const { findings } = await report({ fix: true })
+            expect(findings.map(({ rule }) => rule)).toEqual([PACKAGE_RULES.keyOrder])
+            expect(findings[0].message.endsWith('run nera-stan --fix to reorder, but nera-stan --fix writes only inside ' +
+                'the repo, and this path leads out of it through a symlink: replace the symlink with the file')).toBe(true)
+            expect(readFileSync(target, 'utf8')).toBe(text)
+        } finally {
+            rmSync(outside, { recursive: true, force: true })
+        }
+    })
+
     it('leaves a manifest with nothing to fix untouched, also when its formatting differs', async () => {
         const text = JSON.stringify(CLEAN)
         writePackage(text)
@@ -201,7 +235,7 @@ describe('structure/engines', () => {
     })
 
     it('reports a missing engines.node at line 1, also for a private package', async () => {
-        manifest({ ...without(CLEAN, 'engines'), private: true })
+        manifest(privately(without(CLEAN, 'engines')))
         const { findings } = await report()
         expect(findings.map(({ line, rule, message }) => [line, rule, message.split(':')[0]]))
             .toEqual([[1, PACKAGE_RULES.engines, '"engines.node" is missing']])
@@ -284,7 +318,7 @@ describe('structure/changelog-in-files', () => {
     })
 
     it('exempts a private package', async () => {
-        manifest({ ...CLEAN, files: ['bin'], private: true })
+        manifest(privately({ ...CLEAN, files: ['bin'] }))
         expect((await report()).lines).toEqual([])
     })
 })
@@ -344,7 +378,7 @@ describe('structure/npm-pkg-fix', () => {
     })
 
     it('exempts a private package, also from the fix', async () => {
-        const pkg = { ...CLEAN, bin: './bin/cli.js', private: true }
+        const pkg = privately({ ...CLEAN, bin: './bin/cli.js' })
         manifest(pkg)
         expect((await report({ fix: true })).lines).toEqual([])
         expect(JSON.parse(readText())).toEqual(pkg)

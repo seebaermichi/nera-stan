@@ -22,7 +22,8 @@ export const DOCS_RULES = Object.freeze({
  * `optional: true` when it may be absent and `views: true` when it belongs to a plugin with
  * `views/` only (required there, wrong without). `{ slot: 'feature' }` (plugin, 2-plugin-anatomy
  * §4.5: plain headings without emoji) and `{ slot: 'extra' }` (starter, 4-tooling-themes §2.2)
- * take any other heading at that place. Theme: 4-tooling-themes §2.1. A starter's last H2,
+ * take any other heading at that place. Theme: 4-tooling-themes §2.1, plus theme-business's
+ * `app.business` section, the contract every business theme takes over. A starter's last H2,
  * `## First steps`, is `structure/starter-tree`'s.
  */
 export const README_OUTLINES = Object.freeze({
@@ -45,6 +46,7 @@ export const README_OUTLINES = Object.freeze({
     theme: Object.freeze([
         { title: 'Installation' },
         { title: 'Page types' },
+        { title: 'Business facts: `app.business`', optional: true },
         { title: 'Seams: where plugin output goes' },
         { title: 'What a post may contain', optional: true },
         { title: 'External links in a new tab', optional: true },

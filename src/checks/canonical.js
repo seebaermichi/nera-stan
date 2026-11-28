@@ -1,15 +1,14 @@
-import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { escapeRegExp } from '@nera-static/plugin-utils/html'
-import { isInside } from '@nera-static/plugin-utils/urls'
 import { isPlainObject } from '@nera-static/plugin-utils/values'
 import * as espree from 'espree'
 
 import { listFiles } from '../eslint/files.js'
 import { kindOf } from '../kind.js'
-import { repoFile } from '../repo-files.js'
+import { OUTSIDE_REPO, repoFile, writeInside } from '../repo-files.js'
 import { CONFIG_KEY, VARIANTS } from '../settings.js'
 import { KEY_ORDER, STRUCTURE_PREFIX, keyLines, serialize } from './package.js'
 
@@ -347,48 +346,9 @@ async function testLayout(context) {
     })
 }
 
-/**
- * Write `text` to `<root>/<file>` when the target stays inside the repo, also through a
- * symlinked folder or file; a dangling symlink on the way is never written through.
- *
- * @returns {boolean} Whether the file was written.
- */
-function writeInside(root, file, text) {
-    const target = path.join(root, file)
-    let existing = target
-    while (!isEntry(existing)) {
-        existing = path.dirname(existing)
-    }
-    let real
-    try {
-        real = realpathSync(existing)
-    } catch {
-        return false
-    }
-    if (!isInside(realpathSync(root), real, { self: existing === root })) {
-        return false
-    }
-    mkdirSync(path.dirname(target), { recursive: true })
-    writeFileSync(target, text)
-    return true
-}
-
 /** What to do about a fixable finding; after `--fix` refused to write it, that is by hand. */
 function fixHint(tried, hint) {
-    return tried
-        ? 'nera-stan --fix writes only inside the repo, and this path leads out of it through a symlink: ' +
-            'replace the symlink with the file'
-        : hint
-}
-
-/** Whether a path exists as a file, folder or symlink (a dangling one included). */
-function isEntry(target) {
-    try {
-        lstatSync(target)
-        return true
-    } catch {
-        return false
-    }
+    return tried ? OUTSIDE_REPO : hint
 }
 
 function readText(root, file) {
