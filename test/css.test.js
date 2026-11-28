@@ -20,10 +20,10 @@ const CHECKS = [cssCheck]
  */
 const CLEAN_PACKAGE = Object.freeze({
     name: '@nera-static/plugin-consent',
-    type: 'module',
-    engines: { node: '>=22.12.0' },
     // Private, so the docs check asks for no README, CHANGELOG or LICENSE.
     private: true,
+    type: 'module',
+    engines: { node: '>=22.12.0' },
     'nera-stan': {
         skip: {
             'structure/plugin-tree': 'a css fixture, not a whole plugin',

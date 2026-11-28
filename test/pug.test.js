@@ -5,6 +5,9 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
+import lex from 'pug-lexer'
+import parse from 'pug-parser'
+
 import { PUG_RULES, pugCheck } from '../src/checks/pug.js'
 import { lint } from '../src/cli.js'
 
@@ -17,10 +20,10 @@ const CHECKS = [pugCheck]
  */
 const CLEAN_PACKAGE = Object.freeze({
     name: '@nera-static/plugin-consent',
-    type: 'module',
-    engines: { node: '>=22.12.0' },
     // Private, so the docs check asks for no README, CHANGELOG or LICENSE.
     private: true,
+    type: 'module',
+    engines: { node: '>=22.12.0' },
     'nera-stan': {
         skip: {
             'structure/plugin-tree': 'a pug fixture, not a whole plugin',
@@ -259,13 +262,148 @@ describe('files and settings', () => {
         expect(pugCheck.rules()).toEqual(Object.values(PUG_RULES))
         expect(pugCheck.rules()).toEqual(['pug/syntax', 'pug/indent', 'pug/no-tabs', 'pug/quotes', 'pug/class-pattern'])
     })
+})
 
-    it('fixes nothing', async () => {
-        write('views/a.pug', pug('div', '  p(title="x")'))
-        const { lines, fixable } = await report({ fix: true })
-        expect(readFileSync(path.join(root, 'views/a.pug'), 'utf8')).toBe(pug('div', '  p(title="x")'))
-        expect(lines).toEqual(['views/a.pug:2 pug/indent', 'views/a.pug:2 pug/quotes'])
+/** A template's AST without the positions of its nodes, which re-indenting moves. */
+function tree(source) {
+    const ast = parse(lex(source), { src: source })
+    const positions = ['line', 'column', 'filename']
+    return JSON.parse(JSON.stringify(ast, (key, value) => (positions.includes(key) ? undefined : value)))
+}
+
+/** Write a template to `views/a.pug`, run `--fix`, and return the report and the file's new text. */
+async function fixed(source) {
+    write('views/a.pug', source)
+    const result = await report({ fix: true })
+    return { ...result, text: readFileSync(path.join(root, 'views/a.pug'), 'utf8') }
+}
+
+describe('--fix re-indents a 2-space file', () => {
+    it('doubles every level and leaves no finding', async () => {
+        const source = pug('div', '  ul.list', '    li.list__item', '      a(href=\'/\') home', '  footer', '    | pipe text')
+        write('views/a.pug', source)
+        expect((await report()).fixable).toBe(3)
+
+        const { lines, fixable, text } = await fixed(source)
+        expect(text).toBe(pug('div', '    ul.list', '        li.list__item', '            a(href=\'/\') home',
+            '    footer', '        | pipe text'))
+        expect(lines).toEqual([])
         expect(fixable).toBe(0)
+        expect(tree(text)).toEqual(tree(source))
+    })
+
+    it('names --fix in the message of a finding it removes', async () => {
+        write('views/a.pug', pug('div', '  p'))
+        expect((await report()).findings[0].message).toBe('Indentation of 2 spaces is not a multiple of 4: ' +
+            'indent each level by 4 spaces, or run nera-stan --fix to re-indent this 2-space file')
+    })
+
+    it('keeps the whitespace inside text blocks, filters, comments and code blocks', async () => {
+        const source = pug(
+            'div',
+            '  pre.',
+            '    line one',
+            '',
+            '        indented by 4 more',
+            '      \tand a tab',
+            '  script.',
+            '    if (a) {',
+            '      b("x")',
+            '    }',
+            '  :verbatim',
+            '      two levels',
+            '  //',
+            '    a comment',
+            '  -',
+            '    const x = 1',
+            '  p= x',
+        )
+        const { lines, text } = await fixed(source)
+        expect(text).toBe(pug(
+            'div',
+            '    pre.',
+            '        line one',
+            '',
+            '            indented by 4 more',
+            '          \tand a tab',
+            '    script.',
+            '        if (a) {',
+            '          b("x")',
+            '        }',
+            '    :verbatim',
+            '            two levels',
+            '    //',
+            '        a comment',
+            '    -',
+            '        const x = 1',
+            '    p= x',
+        ))
+        expect(lines).toEqual([])
+        expect(tree(text)).toEqual(tree(source))
+    })
+
+    it('moves the continuation lines of an attribute list with their tag and keeps line breaks', async () => {
+        const source = ['div', '  a(', '    href=\'x\'', '  ) link', '  p', ''].join('\r\n')
+        const { lines, text } = await fixed(source)
+        expect(text).toBe(['div', '    a(', '      href=\'x\'', '    ) link', '    p', ''].join('\r\n'))
+        expect(lines).toEqual([])
+        expect(tree(text)).toEqual(tree(source))
+    })
+
+    it('leaves a file alone whose levels are not 2 spaces each, or that has a tab', async () => {
+        const files = {
+            'views/odd.pug': pug('div', '   p'),
+            'views/mixed.pug': pug('div', '    p', '      a'),
+            'views/tabs.pug': pug('div', '\tp', '\t\ta'),
+        }
+        for (const [file, source] of Object.entries(files)) {
+            write(file, source)
+        }
+        const { lines, fixable } = await report({ fix: true })
+        for (const [file, source] of Object.entries(files)) {
+            expect(readFileSync(path.join(root, file), 'utf8')).toBe(source)
+        }
+        expect(lines).toEqual([
+            'views/mixed.pug:3 pug/indent',
+            'views/odd.pug:2 pug/indent',
+            'views/tabs.pug:2 pug/no-tabs',
+            'views/tabs.pug:3 pug/no-tabs',
+        ])
+        expect(fixable).toBe(0)
+    })
+
+    it('leaves a file alone when re-indenting would change what it renders', async () => {
+        const source = pug('div', '  a(title=`one', '  two`) x')
+        const { lines, fixable, text } = await fixed(source)
+        expect(text).toBe(source)
+        expect(lines).toEqual(['views/a.pug:2 pug/indent'])
+        expect(fixable).toBe(0)
+    })
+
+    it('fixes nothing else and nothing of a template that does not parse', async () => {
+        const { lines, text } = await fixed(pug('div', '  p(title="x")'))
+        expect(text).toBe(pug('div', '    p(title="x")'))
+        expect(lines).toEqual(['views/a.pug:2 pug/quotes'])
+
+        const broken = pug('div', '  p', ' a')
+        expect((await fixed(broken)).text).toBe(broken)
+    })
+
+    it('writes no file under a symlink out of the repo', async () => {
+        const source = pug('div', '  p')
+        writeFileSync(path.join(elsewhere, 'outside.pug'), source)
+        mkdirSync(path.join(root, 'views'))
+        symlinkSync(path.join(elsewhere, 'outside.pug'), path.join(root, 'views/linked.pug'))
+        expect((await report({ fix: true })).lines).toEqual([])
+        expect(readFileSync(path.join(elsewhere, 'outside.pug'), 'utf8')).toBe(source)
+    })
+
+    it('re-indents nothing with pug/indent under nera-stan.skip', async () => {
+        pkg({ name: '@nera-static/plugin-consent', 'nera-stan': { skip: { 'pug/indent': 'a fixture' } } })
+        const source = pug('div', '  p')
+        const { lines, text } = await fixed(source)
+        expect(text).toBe(source)
+        expect(lines).toEqual([])
     })
 })
 

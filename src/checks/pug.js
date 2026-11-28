@@ -6,7 +6,7 @@ import parse from 'pug-parser'
 
 import { BEM_HINT, CLASS_NAME } from '../bem.js'
 import { listFiles } from '../eslint/files.js'
-import { repoFile } from '../repo-files.js'
+import { OUTSIDE_REPO, repoFile, writeInside } from '../repo-files.js'
 
 /** The files the Pug check reads. */
 const PUG_FILES = '**/*.pug'
@@ -26,6 +26,18 @@ export const PUG_RULES = Object.freeze({
 /** The width of one indentation level. */
 const INDENT = 4
 
+/** The level width of the files `--fix` re-indents. */
+const HALF_INDENT = INDENT / 2
+
+/** What `--fix` adds to the message of a `pug/indent` finding it removes. */
+const FIX_HINT = `, or run nera-stan --fix to re-indent this ${HALF_INDENT}-space file`
+
+/** The AST keys that only say where a node stands, which re-indenting changes. */
+const POSITION_KEYS = new Set(['line', 'column', 'filename'])
+
+/** Line breaks, kept by `split` so that re-indenting leaves them as they are. */
+const LINE_BREAK = /(\r\n|\r|\n)/
+
 /** Tokens that start a line of Pug structure; the lines of a text block get none of them. */
 const LINE_STARTS = new Set(['indent', 'outdent', 'newline'])
 
@@ -42,8 +54,8 @@ const STRING_LITERAL = /^(['"])((?:(?!\1)[^\\]|\\.)*)\1$/
  * quotes, class literals BEM. Text blocks (`p.`, `script.`, `style.`, comments), pipe text,
  * dynamic attributes (`class=cls`) and `&attributes` produce no token these rules read.
  * A file that does not parse gets only its `pug/syntax` finding; the other files are still
- * checked. A file whose real path lies outside the repo is not reported. Nothing is fixed
- * (D7): re-indenting can change what a text block renders.
+ * checked. A file whose real path lies outside the repo is not reported. `--fix` re-indents
+ * only a file indented by 2 spaces per level (D7, amended), see `reindented`.
  */
 export const pugCheck = Object.freeze({
     name: 'pug',
@@ -58,19 +70,44 @@ export const pugCheck = Object.freeze({
     },
 
     /**
-     * Check the repo's Pug templates.
+     * Check the repo's Pug templates; with `fix`, re-indent the 2-space ones. With
+     * `pug/indent` under `nera-stan.skip`, nothing is re-indented.
      *
-     * @param {{ root: string, settings: object }} context
+     * @param {{ root: string, settings: object, fix?: boolean }} context
      * @returns {Promise<{ findings: { file: string, line: number, column: number, rule: string,
      *     message: string, fixable: boolean }[] }>}
      */
-    async run({ root, settings }) {
+    async run({ root, settings, fix = false }) {
         const files = await listFiles({ root, settings }, PUG_FILES)
-        const findings = files.flatMap((file) => checkTemplate(readFileSync(file, 'utf8'), file)
+        const write = fix && !Object.hasOwn(settings.skip, PUG_RULES.indent)
+        const findings = files.flatMap((file) => templateFindings(root, file, write)
             .map((finding) => ({ file: repoFile(root, file), fixable: false, ...finding })))
         return { findings }
     },
 })
+
+/**
+ * The findings of one template file, after re-indenting it when `write` is set and the fix
+ * applies. Without `write`, the `pug/indent` findings of a file the fix applies to are fixable.
+ */
+function templateFindings(root, file, write) {
+    const { findings, fixed } = inspect(readFileSync(file, 'utf8'), file)
+    if (fixed === null) {
+        return findings
+    }
+    const isIndent = (finding) => finding.rule === PUG_RULES.indent
+    if (!write) {
+        return findings.map((finding) => isIndent(finding)
+            ? { ...finding, fixable: true, message: `${finding.message}${FIX_HINT}` }
+            : finding)
+    }
+    if (!writeInside(root, repoFile(root, file), fixed)) {
+        return findings.map((finding) => isIndent(finding)
+            ? { ...finding, message: `${finding.message}, but ${OUTSIDE_REPO}` }
+            : finding)
+    }
+    return checkTemplate(fixed, file)
+}
 
 /**
  * The findings of one template.
@@ -80,14 +117,151 @@ export const pugCheck = Object.freeze({
  * @returns {{ line: number, column: number, rule: string, message: string }[]}
  */
 export function checkTemplate(source, filename) {
-    let tokens
+    return inspect(source, filename).findings
+}
+
+/**
+ * The findings of one template, and its re-indented text when it has a `pug/indent`
+ * finding the fix removes, else `null`.
+ */
+function inspect(source, filename) {
+    let parsed
     try {
-        tokens = lex(source, { filename })
-        parse(tokens.map(withDefaultExtension), { filename, src: source })
+        parsed = parseTemplate(source, filename)
     } catch (error) {
-        return [syntaxFinding(error)]
+        return { findings: [syntaxFinding(error)], fixed: null }
     }
-    return [...indentFindings(source, tokens), ...tokenFindings(tokens)]
+    const findings = [...indentFindings(source, parsed.tokens), ...tokenFindings(parsed.tokens)]
+    const fixed = findings.some((finding) => finding.rule === PUG_RULES.indent)
+        ? reindented(source, parsed, filename)
+        : null
+    return { findings, fixed }
+}
+
+/** The template's tokens and its AST; throws Pug's error when it does not lex or parse. */
+function parseTemplate(source, filename) {
+    const tokens = lex(source, { filename })
+    const ast = parse(tokens.map(withDefaultExtension), { filename, src: source })
+    return { tokens, ast }
+}
+
+/**
+ * The template re-indented from 2 to 4 spaces per level, or `null` when the fix does not
+ * apply. It applies when every line of Pug structure is indented with spaces only and every
+ * nested level lies exactly 2 spaces deeper than its parent. A structure line's indentation
+ * doubles; a continuation line of an attribute list moves with its structure line; the lines
+ * of a text block (`p.`, `script.`, a filter, a `//` comment, a `-` code block) move by the
+ * block's own indentation, so the block's base doubles like a code line and the whitespace
+ * inside it stays as it was. A fix whose result does not parse to the same tree as the
+ * template, positions aside, is no fix: the result is `null`.
+ *
+ * @param {string} source - The template's text.
+ * @param {{ tokens: object[], ast: object }} parsed - From `parseTemplate(source)`.
+ * @param {string} filename - Its path, for Pug's error messages.
+ * @returns {string | null}
+ */
+function reindented(source, { tokens, ast }, filename) {
+    const parts = source.split(LINE_BREAK)
+    const lines = lineTexts(parts)
+    const { starts, blocks } = lineRoles(tokens)
+    if (!isHalfIndented(lines, starts)) {
+        return null
+    }
+
+    const shifts = new Map()
+    let shift = 0
+    for (const [index, text] of lines.entries()) {
+        const line = index + 1
+        if (starts.has(line) && text.trim() !== '') {
+            shift = leadingWhitespace(text).length
+        }
+        shifts.set(line, shift)
+    }
+    for (const block of blocks) {
+        const base = Math.min(...block.filter((line) => lines[line - 1].trim() !== '')
+            .map((line) => /^ */.exec(lines[line - 1])[0].length))
+        block.forEach((line) => shifts.set(line, Number.isFinite(base) ? base : 0))
+    }
+
+    const textLines = new Set(blocks.flat())
+    const text = parts.map((part, index) => {
+        const line = index / 2 + 1
+        const isBlankCode = part.trim() === '' && !textLines.has(line)
+        return index % 2 === 1 || part === '' || isBlankCode ? part : ' '.repeat(shifts.get(line)) + part
+    }).join('')
+    try {
+        return sameTree(parseTemplate(text, filename).ast, ast) ? text : null
+    } catch {
+        return null
+    }
+}
+
+/**
+ * The lines that start a line of Pug structure, and the lines of each text block.
+ *
+ * @returns {{ starts: Set<number>, blocks: number[][] }}
+ */
+function lineRoles(tokens) {
+    const starts = new Set()
+    const blocks = []
+    let block = null
+    for (const token of tokens) {
+        const line = token.loc.start.line
+        if (token.type === 'start-pipeless-text') {
+            block = []
+        } else if (token.type === 'end-pipeless-text') {
+            blocks.push(block)
+            block = null
+        } else if (block !== null) {
+            if (token.type === 'text') {
+                block.push(line)
+            }
+        } else if (LINE_STARTS.has(token.type)) {
+            starts.add(line)
+        }
+    }
+    return { starts, blocks }
+}
+
+/** Whether every structure line is indented with spaces, each level 2 deeper than its parent. */
+function isHalfIndented(lines, starts) {
+    const levels = [0]
+    for (const line of [...starts].sort((a, b) => a - b)) {
+        const text = lines[line - 1] ?? ''
+        const indent = leadingWhitespace(text)
+        if (indent === text) {
+            continue
+        }
+        if (indent.includes('\t')) {
+            return false
+        }
+        while (levels.at(-1) > indent.length) {
+            levels.pop()
+        }
+        if (indent.length > levels.at(-1)) {
+            if (indent.length - levels.at(-1) !== HALF_INDENT) {
+                return false
+            }
+            levels.push(indent.length)
+        }
+    }
+    return true
+}
+
+/** The lines of a source split by `LINE_BREAK`, without the line breaks between them. */
+function lineTexts(parts) {
+    return parts.filter((_, index) => index % 2 === 0)
+}
+
+/** The spaces and tabs a line starts with. */
+function leadingWhitespace(text) {
+    return /^[ \t]*/.exec(text)[0]
+}
+
+/** Whether two Pug ASTs are the same tree, ignoring where their nodes stand. */
+function sameTree(a, b) {
+    const withoutPositions = (key, value) => (POSITION_KEYS.has(key) ? undefined : value)
+    return JSON.stringify(a, withoutPositions) === JSON.stringify(b, withoutPositions)
 }
 
 /**
@@ -115,7 +289,7 @@ function syntaxFinding(error) {
 
 /** One finding per line of Pug structure whose indentation has a tab or is no multiple of 4. */
 function indentFindings(source, tokens) {
-    const lines = source.split(/\r\n|\r|\n/)
+    const lines = lineTexts(source.split(LINE_BREAK))
     const seen = new Set()
     const findings = []
     let inText = false
@@ -130,7 +304,7 @@ function indentFindings(source, tokens) {
         }
         seen.add(line)
         const text = lines[line - 1] ?? ''
-        const indent = /^[ \t]*/.exec(text)[0]
+        const indent = leadingWhitespace(text)
         if (indent === text) {
             continue
         }

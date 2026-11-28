@@ -302,7 +302,7 @@ Every finding's rule id is the stylelint rule with the `css/` prefix. A repo's o
 
 ## Pug rules
 
-Every `*.pug` file is lexed and parsed. Includes and extends are not followed, since a site's theme and vendor layers resolve them only at build time. Nothing is fixed: re-indenting can change what a text block renders.
+Every `*.pug` file is lexed and parsed. Includes and extends are not followed, since a site's theme and vendor layers resolve them only at build time. `--fix` fixes `pug/indent` in one case only, see [Re-indenting a 2-space template](#re-indenting-a-2-space-template); every other Pug finding is fixed by hand.
 
 | Rule | Reports |
 |---|---|
@@ -313,6 +313,16 @@ Every `*.pug` file is lexed and parsed. Includes and extends are not followed, s
 | `pug/class-pattern` | a class literal, `.Tag-Cloud` or `class='tagCloud'`, that is not BEM (see [CSS rules](#css-rules)) |
 
 Text blocks (`p.`, `script.`, `style.`, comments), pipe text, dynamic attributes (`class=cls`) and `&attributes` are not read.
+
+### Re-indenting a 2-space template
+
+`--fix` re-indents a template whose every line of Pug structure is indented with spaces, each nested level exactly 2 spaces deeper than its parent. Such a file gets 4 spaces per level:
+
+-   a line of Pug structure, pipe text included, doubles its indentation
+-   a continuation line of a multi-line attribute list moves with the line its tag starts on
+-   the lines of a text block (`pre.`, `script.`, `style.`, a filter such as `:markdown`, a `//` comment, a `-` code block) move by the block's own indentation, so the block starts one 4-space level deeper than its parent and the whitespace inside it stays as it was
+
+A file with a tab in its indentation, with a level that is not 2 spaces deeper than its parent (`   p`, or 4 spaces and then 2), or that would no longer parse to the same tree after re-indenting (a template literal spanning lines in an attribute) is reported and left alone. Its `pug/indent` findings do not count as fixable. With `pug/indent` under `nera-stan.skip`, nothing is re-indented.
 
 ## Structure rules
 
