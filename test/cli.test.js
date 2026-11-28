@@ -40,11 +40,12 @@ const FIXTURE_SKIPS = Object.freeze({
 
 /**
  * Write a manifest the package check passes: `fields` plus `engines`, before the `nera-stan` key.
- * It is `private`, so the docs check asks for no README, CHANGELOG or LICENSE of a code-check fixture,
- * and it skips `FIXTURE_SKIPS` next to the `skip` entries a test gives.
+ * It is `private` (right after `name`, where the key order wants it), so the docs check asks for no
+ * README, CHANGELOG or LICENSE of a code-check fixture, and it skips `FIXTURE_SKIPS` next to the
+ * `skip` entries a test gives.
  */
-function writePackage({ 'nera-stan': settings = {}, ...fields }) {
-    const manifest = { ...fields, engines: { node: '>=22.12.0' }, private: true }
+function writePackage({ 'nera-stan': settings = {}, name, ...fields }) {
+    const manifest = { name, private: true, ...fields, engines: { node: '>=22.12.0' } }
     const skip = { ...FIXTURE_SKIPS, ...settings.skip }
     write('package.json', JSON.stringify({ ...manifest, 'nera-stan': { ...settings, skip } }))
 }
