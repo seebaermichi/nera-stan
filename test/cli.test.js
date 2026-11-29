@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { lint } from '../src/cli.js'
 import { ALWAYS_IGNORED, createConfig } from '../src/eslint/config.js'
@@ -11,6 +11,11 @@ import nera from '../src/index.js'
 
 const BIN = fileURLToPath(new URL('../bin/nera-stan.js', import.meta.url))
 const OWN_VERSION = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version
+
+// Almost every test here starts the bin in a child process, which loads ESLint, stylelint and the
+// Pug parser (~2-3 s on a busy machine). Vitest's 5 s default then times out while other test
+// files run in parallel, so this file waits as long as the single slow tests in css/pug.test.js.
+vi.setConfig({ testTimeout: 20_000 })
 
 const CLEAN = "import path from 'node:path'\n\nexport const name = path.basename('a/b')\n"
 
