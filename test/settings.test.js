@@ -21,12 +21,17 @@ function thrownBy(fn) {
 
 describe('readSettings', () => {
     it('returns empty settings without a nera-stan key', () => {
-        expect(readSettings({ name: 'x' }, ROOT)).toEqual({ ignores: [], variants: {}, skip: {} })
+        expect(readSettings({ name: 'x' }, ROOT)).toEqual({ ignores: [], variants: {}, skip: {}, nested: null })
     })
 
     it('returns the ignores and the skip reasons', () => {
         const settings = settingsOf({ ignores: ['test/markup/'], skip: { 'no-var': 'generated code' } })
-        expect(settings).toEqual({ ignores: ['test/markup/'], variants: {}, skip: { 'no-var': 'generated code' } })
+        expect(settings).toEqual({
+            ignores: ['test/markup/'],
+            variants: {},
+            skip: { 'no-var': 'generated code' },
+            nested: null,
+        })
     })
 
     it('names the variants the inventory lists', () => {
@@ -35,7 +40,7 @@ describe('readSettings', () => {
             '.github/workflows/publish.yml': ['image-cache', 'desktop-release', 'validate-templates'],
             '.github/dependabot.yml': ['chokidar-major'],
         })
-        expect(SETTINGS_KEYS).toEqual(['ignores', 'variants', 'skip'])
+        expect(SETTINGS_KEYS).toEqual(['ignores', 'variants', 'skip', 'nested'])
     })
 
     it('returns a named variant', () => {
@@ -63,8 +68,24 @@ describe('readSettings', () => {
 
     it('rejects an unknown key and names the allowed ones', () => {
         expect(thrownBy(() => settingsOf({ ignore: [], skips: {} })).message).toBe(
-            `${FILE}: "nera-stan" allows only the keys "ignores", "variants", "skip", ` +
+            `${FILE}: "nera-stan" allows only the keys "ignores", "variants", "skip", "nested", ` +
             'not "ignore", "skips": rename or remove them',
+        )
+    })
+
+    it('returns the reason of a nested package', () => {
+        expect(settingsOf({ nested: 'the file service of a larger repo' }).nested)
+            .toBe('the file service of a larger repo')
+    })
+
+    it.each([
+        ['an empty reason', ''],
+        ['a blank reason', '  '],
+        ['a reason that is no string', true],
+    ])('rejects nested with %s', (_label, nested) => {
+        expect(thrownBy(() => settingsOf({ nested })).message).toBe(
+            `${FILE}: "nera-stan.nested" must give the reason as a non-empty string, ` +
+            'e.g. "the file service of the nera-pro repo, whose CI and hooks cover it"',
         )
     })
 

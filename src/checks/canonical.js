@@ -27,16 +27,17 @@ export const CANONICAL_DIR = fileURLToPath(new URL('../../canonical/', import.me
  * `canonical/` (without leading dots, so npm ships it). A site carries only the files marked
  * `site`; `publish.yml` belongs to a published package (no `"private": true`) only. The copies
  * are the fleet majority of 4-tooling-themes §1.4 and the target files of the repo templates
- * (`generator/scripts/templates/common/`).
+ * (`generator/scripts/templates/common/`). The files marked `repo` belong to the repo's root, so a
+ * package under `nera-stan.nested` does not carry them.
  */
 export const CANONICAL_FILES = Object.freeze([
     { file: '.editorconfig', source: 'editorconfig', site: true },
     { file: 'vitest.config.js', source: 'vitest.config.js' },
-    { file: '.husky/pre-push', source: 'husky/pre-push' },
-    { file: '.github/workflows/test.yml', source: 'github/workflows/test.yml' },
-    { file: '.github/workflows/publish.yml', source: 'github/workflows/publish.yml', published: true },
-    { file: '.github/dependabot.yml', source: 'github/dependabot.yml', site: true },
-    { file: '.github/FUNDING.yml', source: 'github/FUNDING.yml', site: true },
+    { file: '.husky/pre-push', source: 'husky/pre-push', repo: true },
+    { file: '.github/workflows/test.yml', source: 'github/workflows/test.yml', repo: true },
+    { file: '.github/workflows/publish.yml', source: 'github/workflows/publish.yml', published: true, repo: true },
+    { file: '.github/dependabot.yml', source: 'github/dependabot.yml', site: true, repo: true },
+    { file: '.github/FUNDING.yml', source: 'github/FUNDING.yml', site: true, repo: true },
 ].map(Object.freeze))
 
 /** The scripts every repo with tests has (3-tests §4.3). */
@@ -68,7 +69,8 @@ const TEST_DIR = 'test/'
  * test layout. `--fix` (D7) writes a missing or differing canonical file, a missing
  * `vitest.config.js` and the test scripts when they only ran vitest; it writes inside the repo
  * only. A variant with an open part (`{{any}}`) and a `vitest.config.js` with its own options
- * are fixed by hand. A site gets only the files marked `site`.
+ * are fixed by hand. A site gets only the files marked `site`, a package under `nera-stan.nested`
+ * none of the files marked `repo`.
  */
 export const canonicalCheck = Object.freeze({
     name: 'canonical',
@@ -99,6 +101,7 @@ export const canonicalCheck = Object.freeze({
         const files = CANONICAL_FILES
             .filter((entry) => !site || entry.site)
             .filter((entry) => !entry.published || pkg.private !== true)
+            .filter((entry) => !settings.nested || !entry.repo)
         const fixFiles = fix && active(CANONICAL_RULES.canonicalFile)
 
         const findings = files.flatMap((entry) => (entry.file === VITEST_CONFIG

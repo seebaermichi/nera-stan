@@ -246,7 +246,7 @@ describe('check runner', () => {
         expect(seen).toEqual([{
             root,
             pkg: { name: 'x', 'nera-stan': { ignores: ['demo/'] } },
-            settings: { ignores: ['demo/'], variants: {}, skip: {} },
+            settings: { ignores: ['demo/'], variants: {}, skip: {}, nested: null },
             fix: true,
         }])
     })
@@ -278,7 +278,8 @@ describe('check runner', () => {
     it('exits 2 on an unknown key in the nera-stan object', () => {
         writePackage({ name: 'x', 'nera-stan': { ignore: ['demo/'] } })
         const result = stan([root])
-        expect(result.stderr).toMatch(/"nera-stan" allows only the keys "ignores", "variants", "skip", not "ignore"/)
+        expect(result.stderr)
+            .toContain('"nera-stan" allows only the keys "ignores", "variants", "skip", "nested", not "ignore"')
         expect(result.status).toBe(2)
     })
 })

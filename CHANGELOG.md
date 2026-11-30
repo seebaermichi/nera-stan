@@ -5,7 +5,11 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.2.0] - 2026-11-30
+
+### Added
+
+-   The exception key `nera-stan.nested` (a non-empty reason) for a package inside a larger repo, such as nera-pro's `file-service/`: the canonical check no longer wants `.husky/pre-push` and the `.github/` files there, which the repo's root owns, and still checks `.editorconfig`, `vitest.config.js` and the test scripts. A `nested` without a reason is exit code 2.
 
 ### Fixed
 

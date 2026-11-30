@@ -200,6 +200,41 @@ describe('structure/canonical-file', () => {
         ])
     })
 
+    it('wants none of the repo-level files from a nested package, but still its editor and vitest config', async () => {
+        repo({ ...PLUGIN, 'private': true, 'nera-stan': { nested: 'part of a larger repo' } })
+        for (const folder of ['.github', '.husky']) {
+            rmSync(path.join(root, folder), { recursive: true })
+        }
+        rmSync(path.join(root, '.editorconfig'))
+        write('vitest.config.js', 'export default {}\n')
+        manifest({ ...PLUGIN, 'private': true, 'scripts': {}, 'nera-stan': { nested: 'part of a larger repo' } })
+
+        expect((await report({ fix: true })).lines).toEqual([
+            'vitest.config.js:1 structure/canonical-file',
+        ])
+        expect(read('.editorconfig')).toBe(canonical('editorconfig'))
+        expect(JSON.parse(read('package.json')).scripts).toEqual(TEST_SCRIPTS)
+        for (const { file, repo: atRoot } of CANONICAL_FILES) {
+            expect(existsSync(path.join(root, file)), file).toBe(!atRoot)
+        }
+    })
+
+    it('drops exactly the repo-level files for a nested package', async () => {
+        manifest({ ...PLUGIN, 'nera-stan': { nested: 'part of a larger repo' } })
+        write('test/index.test.js', '')
+        expect((await report()).lines).toEqual([
+            '.editorconfig:1 structure/canonical-file',
+            'vitest.config.js:1 structure/canonical-file',
+        ])
+        expect(CANONICAL_FILES.filter((entry) => entry.repo).map((entry) => entry.file)).toEqual([
+            '.husky/pre-push',
+            TEST_YML,
+            PUBLISH_YML,
+            '.github/dependabot.yml',
+            '.github/FUNDING.yml',
+        ])
+    })
+
     it('neither reports nor fixes a skipped rule', async () => {
         repo({ ...PLUGIN, 'nera-stan': { skip: { 'structure/canonical-file': 'own workflows' } } })
         write(TEST_YML, 'name: Test\n')

@@ -6,7 +6,7 @@ import { isPlainObject } from '@nera-static/plugin-utils/values'
 export const CONFIG_KEY = 'nera-stan'
 
 /** The keys the `nera-stan` object may hold. */
-export const SETTINGS_KEYS = Object.freeze(['ignores', 'variants', 'skip'])
+export const SETTINGS_KEYS = Object.freeze(['ignores', 'variants', 'skip', 'nested'])
 
 /**
  * The named variants of the canonical files, as `{ <canonical file>: [<variant>, ...] }`:
@@ -30,7 +30,8 @@ export const VARIANTS = Object.freeze({
  *
  * @param {object} pkg - The repo's parsed `package.json`.
  * @param {string} root - The repo's root directory, for the error messages.
- * @returns {{ ignores: string[], variants: Record<string, string>, skip: Record<string, string> }}
+ * @returns {{ ignores: string[], variants: Record<string, string>, skip: Record<string, string>,
+ *     nested: string | null }} `nested` is the reason the package lives inside a larger repo, or `null`.
  * @throws {Error} When the key is not an object, holds an unknown key, or one of its values is invalid.
  */
 export function readSettings(pkg, root) {
@@ -52,6 +53,7 @@ export function readSettings(pkg, root) {
         ignores: readIgnores(own.ignores, file),
         variants: readVariants(own.variants, file),
         skip: readSkip(own.skip, file),
+        nested: readNested(own.nested, file),
     }
 }
 
@@ -122,6 +124,23 @@ function readSkip(skip = {}, file) {
         }
     }
     return { ...skip }
+}
+
+/**
+ * `nera-stan.nested`: why the package lives inside a larger repo, which owns the repo-level
+ * files (`.husky/`, `.github/`). Absent is `null`.
+ */
+function readNested(nested, file) {
+    if (nested === undefined) {
+        return null
+    }
+    if (typeof nested !== 'string' || nested.trim() === '') {
+        throw new Error(
+            `${file}: "${CONFIG_KEY}.nested" must give the reason as a non-empty string, ` +
+            'e.g. "the file service of the nera-pro repo, whose CI and hooks cover it"',
+        )
+    }
+    return nested
 }
 
 function invalidIgnores(file) {

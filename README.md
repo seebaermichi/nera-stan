@@ -136,7 +136,7 @@ nera-stan never checks `node_modules/` and `.nera-cache/` at any depth, `public/
 
 ## Exceptions: the `nera-stan` key
 
-A repo's exceptions live in one object under the `nera-stan` key of its `package.json`, with at most these three keys:
+A repo's exceptions live in one object under the `nera-stan` key of its `package.json`, with at most these four keys:
 
 ```json
 {
@@ -153,8 +153,9 @@ A repo's exceptions live in one object under the `nera-stan` key of its `package
 | `ignores` | a list of non-empty globs relative to the repo root | No check reads these files. For generated or third-party files that live in the repo, such as built bundles, test fixtures copied from upstream, or the repo templates a scaffolding script copies. |
 | `variants` | canonical file → variant name | The repo's copy of that canonical file is compared with the named variant instead of the canonical copy. Only the files and names in [Variants](#variants) are allowed. |
 | `skip` | rule id → reason | The rule neither reports nor fixes in this repo. The id is written exactly as a report line prints it (`css/color-hex-length`, `structure/plugin-tree`, …); the reason is a non-empty string, so the exception explains itself. |
+| `nested` | a reason | The package lives in a folder of a larger repo, whose root owns the hooks and the GitHub files: the [canonical files](#canonical-files) `.husky/pre-push` and `.github/*` are not wanted here. `.editorconfig`, `vitest.config.js` and every other rule still apply. The reason is a non-empty string. |
 
-Exit code 2 ends the run for any other key, a value of the wrong type, an empty glob, a file without variants, an unknown variant name, a `skip` entry without a reason, and a `skip` rule id that no check reports. A single deliberate exception in code stays possible with an inline `// eslint-disable-next-line <rule> -- <reason>`, and in CSS with `/* stylelint-disable-next-line <rule> -- <reason> */`.
+Exit code 2 ends the run for any other key, a value of the wrong type, an empty glob, a file without variants, an unknown variant name, a `skip` entry without a reason, a `nested` without a reason, and a `skip` rule id that no check reports. A single deliberate exception in code stays possible with an inline `// eslint-disable-next-line <rule> -- <reason>`, and in CSS with `/* stylelint-disable-next-line <rule> -- <reason> */`.
 
 ## Code rules
 
@@ -365,6 +366,8 @@ Every repo carries these files exactly as nera-stan ships them under `canonical/
 | `.github/workflows/publish.yml` | published |
 | `.github/dependabot.yml` | all |
 | `.github/FUNDING.yml` | all |
+
+A package under `nera-stan.nested` carries only `.editorconfig` and `vitest.config.js`: the hooks and the `.github/` files belong to the root of the repo it lives in.
 
 The files are compared line by line after dropping full-line `#` comments and trailing blank lines, so a comment that explains the repo's own choice is no difference. The finding names the first line that differs, what nera-stan expected there and what it found.
 
