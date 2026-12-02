@@ -43,7 +43,7 @@ Then point the repo's `lint` script at it:
 1. Install it and point `lint` at it, as above.
 2. Replace the repo's `eslint.config.js` (and a `stylelint.config.js`, if it has one) with the editor exports (see [Editor integration](#editor-integration)) and remove the ESLint and stylelint packages from its own `devDependencies`: nera-stan brings them.
 3. Run `npx nera-stan --fix` once, then run `npx nera-stan` again. A fix can create a new finding: re-indenting a block can push a line past `max-len`.
-4. Fix what is left by hand. Generated or vendored files that are not Nera code go into `nera-stan.ignores`, a canonical file the repo deliberately differs in gets its variant under `nera-stan.variants`, and a rule the repo cannot follow goes under `nera-stan.skip` with its reason (see [Exceptions](#exceptions-the-nera-stan-key)); a single deliberate line gets an `eslint-disable-next-line <rule> -- <reason>` comment.
+4. Fix what is left by hand. Generated or vendored files that are not Nera code go into `nera-stan.ignores`, a canonical file the repo deliberately differs in gets its variant under `nera-stan.variants`, a plugin without a config file or with public API beside its hooks says so under `nera-stan.configless` or `nera-stan.exports`, and a rule the repo cannot follow goes under `nera-stan.skip` with its reason (see [Exceptions](#exceptions-the-nera-stan-key)); a single deliberate line gets an `eslint-disable-next-line <rule> -- <reason>` comment.
 5. Run the tests, then commit the sweep on its own, so the formatting changes stay apart from real ones.
 
 ## 🧩 Usage
@@ -136,7 +136,7 @@ nera-stan never checks `node_modules/` and `.nera-cache/` at any depth, `public/
 
 ## Exceptions: the `nera-stan` key
 
-A repo's exceptions live in one object under the `nera-stan` key of its `package.json`, with at most these four keys:
+A repo's exceptions live in one object under the `nera-stan` key of its `package.json`, with at most these six keys:
 
 ```json
 {
@@ -154,8 +154,23 @@ A repo's exceptions live in one object under the `nera-stan` key of its `package
 | `variants` | canonical file → variant name | The repo's copy of that canonical file is compared with the named variant instead of the canonical copy. Only the files and names in [Variants](#variants) are allowed. |
 | `skip` | rule id → reason | The rule neither reports nor fixes in this repo. The id is written exactly as a report line prints it (`css/color-hex-length`, `structure/plugin-tree`, …); the reason is a non-empty string, so the exception explains itself. |
 | `nested` | a reason | The package lives in a folder of a larger repo, whose root owns the hooks and the GitHub files: the [canonical files](#canonical-files) `.husky/pre-push` and `.github/*` are not wanted here. `.editorconfig`, `vitest.config.js` and every other rule still apply. The reason is a non-empty string. |
+| `configless` | a reason | Plugins only. The plugin reads no config file, so `structure/plugin-tree` wants no `config/<name>.yaml`; the rest of the rule still applies. The reason is a non-empty string. |
+| `exports` | export name → reason | Plugins only. The plugin's entry exports these names beside its hooks, as public API a site or theme imports; `structure/plugin-tree` still reports every other export. Each reason is a non-empty string. |
 
-Exit code 2 ends the run for any other key, a value of the wrong type, an empty glob, a file without variants, an unknown variant name, a `skip` entry without a reason, a `nested` without a reason, and a `skip` rule id that no check reports. A single deliberate exception in code stays possible with an inline `// eslint-disable-next-line <rule> -- <reason>`, and in CSS with `/* stylelint-disable-next-line <rule> -- <reason> */`.
+A plugin's manifest may also hold the two keys that narrow `structure/plugin-tree` instead of skipping it:
+
+```json
+{
+    "nera-stan": {
+        "configless": "stacks are set up in frontmatter only, so there is no config file to ship",
+        "exports": { "slugifyTag": "public API since 3.0.0: a site that builds a tag link itself imports it" }
+    }
+}
+```
+
+Both are checked against the repo, so neither outlives its reason: `structure/plugin-tree` reports a `configless` plugin that has a `config/<name>.yaml`, a name under `exports` that the entry does not export, and a hook named there.
+
+Exit code 2 ends the run for any other key, a value of the wrong type, an empty glob, a file without variants, an unknown variant name, a `skip` entry without a reason, a `nested` or `configless` without a reason, an `exports` name without a reason, `configless` or `exports` in a repo that is no plugin, and a `skip` rule id that no check reports. A single deliberate exception in code stays possible with an inline `// eslint-disable-next-line <rule> -- <reason>`, and in CSS with `/* stylelint-disable-next-line <rule> -- <reason> */`.
 
 ## Code rules
 
@@ -334,7 +349,7 @@ A file with a tab in its indentation, with a level that is not 2 spaces deeper t
 | `structure/plugin-utils-range` | all | a `@nera-static/plugin-utils` range, in any dependency field, is a caret range of the current major no lower than the one nera-stan depends on | no |
 | `structure/changelog-in-files` | published | `files` ships `CHANGELOG.md` | adds it |
 | `structure/npm-pkg-fix` | published | `bin` paths without a leading `./` and `repository.url` with the `git+` prefix, the forms `npm pkg fix` writes | writes those forms |
-| `structure/plugin-tree` | `plugin` | the entry exports hooks only; `src/` exists; `config/<name>.yaml` exists and is in `files`; `bin/publish-template.js` exists exactly when `views/` does, and is the only bin, named `nera-<name>` | no |
+| `structure/plugin-tree` | `plugin` | the entry exports hooks only, plus the names under `nera-stan.exports`; `src/` exists; `config/<name>.yaml` exists and is in `files`, unless the plugin is `nera-stan.configless`; `bin/publish-template.js` exists exactly when `views/` does, and is the only bin, named `nera-<name>` | no |
 | `structure/theme-tree` | `theme` | `views/layouts/layout.pug`; the seams `head-extra`, `scripts-extra`, `footer-extra` and `nav-main` under `views/partials/`; a `nera.generator` range; every `@font-face` url a file under `assets/fonts/<theme>/`, with a licence file there | no |
 | `structure/starter-tree` | `starter` | `nera.starter.label` and `description`; `files` lists only what `nera new` copies (`pages`, `config`, `theme`, `assets`, `plugins`, `.neraignore`), `CHANGELOG.md` and `!…` exclusions inside them; the README's last H2 is `## First steps`; no file is a byte copy of an installed plugin's `views/` file | no |
 | `structure/readme-badges` | published, not `site` | the Test badge and the npm badge, one per line, directly under the `# title` | no |
