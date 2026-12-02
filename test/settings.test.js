@@ -1,7 +1,7 @@
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 
-import { CONFIG_KEY, SETTINGS_KEYS, VARIANTS, assertKnownRules, readSettings } from '../src/settings.js'
+import { CONFIG_KEY, SETTINGS_KEYS, VARIANTS, assertKnownRules, isExportName, readSettings } from '../src/settings.js'
 
 const ROOT = path.join(path.sep, 'repo')
 const FILE = path.join(ROOT, 'package.json')
@@ -142,6 +142,35 @@ describe('readSettings', () => {
         expect(thrownBy(() => pluginSettingsOf({ exports: { slugifyTag: reason } })).message).toBe(
             `${FILE}: "nera-stan.exports" names "slugifyTag" without a reason: give the reason as a non-empty string`,
         )
+    })
+
+    it.each([
+        ['the made-up name of a wildcard re-export', '* from \'./src/tags.js\''],
+        ['a bare star', '*'],
+        ['an empty name', ''],
+        ['a name with a space', 'slugify tag'],
+        ['a name that starts with a digit', '1slug'],
+        ['a member path', 'tags.slugify'],
+    ])('rejects %s as a key under exports', (_label, name) => {
+        expect(thrownBy(() => pluginSettingsOf({ exports: { slugifyTag: 'public API', [name]: 'api' } })).message)
+            .toBe(
+                `${FILE}: "nera-stan.exports" names ${JSON.stringify(name)}, which is no export name: ` +
+                'a key is the name of one export (a JavaScript identifier), ' +
+                'so a wildcard re-export is listed name by name',
+            )
+    })
+
+    it('rejects default as a key under exports, also without a reason', () => {
+        const message = `${FILE}: "nera-stan.exports" names "default", but a plugin entry has no default export ` +
+            '(core calls the hooks by name): remove the entry and export the value by name'
+
+        expect(thrownBy(() => pluginSettingsOf({ exports: { default: 'the plugin object' } })).message).toBe(message)
+        expect(thrownBy(() => pluginSettingsOf({ exports: { default: '' } })).message).toBe(message)
+    })
+
+    it.each(['slugifyTag', '_private', '$el', 'größe', 'Default', 'a1'])('takes %s as an export name', (name) => {
+        expect(isExportName(name)).toBe(true)
+        expect(pluginSettingsOf({ exports: { [name]: 'public API' } }).exports).toEqual({ [name]: 'public API' })
     })
 
     it('rejects configless and exports in a repo that is no plugin', () => {

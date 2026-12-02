@@ -287,6 +287,17 @@ describe('check runner', () => {
     it.each([
         ['configless without a reason', { configless: true }, /"nera-stan\.configless" must give the reason/],
         ['an export without a reason', { exports: { helper: '' } }, /"nera-stan\.exports" names "helper" without a reason/],
+        [
+            'a wildcard re-export under exports',
+            { exports: { '* from \'./src/tags.js\'': 'api' } },
+            /"nera-stan\.exports" names "\* from '\.\/src\/tags\.js'", which is no export name/,
+        ],
+        ['an empty name under exports', { exports: { '': 'api' } }, /"nera-stan\.exports" names "", which is no export name/],
+        [
+            'default under exports',
+            { exports: { default: 'the plugin object' } },
+            /"nera-stan\.exports" names "default", but a plugin entry has no default export/,
+        ],
     ])('exits 2 on %s', (_label, settings, message) => {
         writePackage({ name: '@nera-static/plugin-fixture', 'nera-stan': settings })
         const result = stan([root])

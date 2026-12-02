@@ -10,7 +10,7 @@ import { kindOf } from '../kind.js'
 import { headings } from '../markdown.js'
 import { entryFile, isDirectory, isPublished, normalize, publishedPatterns } from '../repo-files.js'
 import { HOOKS } from '../rules/hook-shape.js'
-import { CONFIG_KEY } from '../settings.js'
+import { CONFIG_KEY, isExportName } from '../settings.js'
 import { STRUCTURE_PREFIX, keyLines } from './package.js'
 
 /** The rule ids the tree check reports, one per repo kind. */
@@ -179,14 +179,13 @@ function entryExports(root, entry, extra, lineOf) {
     }
     const exported = ast.body.flatMap(exportedNames)
     const findings = exported
-        .filter(({ name }) => !HOOKS.includes(name) && !Object.hasOwn(extra, name))
+        .filter(({ name }) => !HOOKS.includes(name) && !(isExportName(name) && Object.hasOwn(extra, name)))
         .map(({ name, line }) => ({
             file: entry,
             line,
             rule,
             message: `the entry exports "${name}", but a plugin entry exports only its hooks ` +
-                `(${HOOKS.join(', ')}): move "${name}" into a module under src/ and import it from there, ` +
-                `or, if it is public API, name it under "${CONFIG_KEY}.exports" with the reason`,
+                `(${HOOKS.join(', ')}): ${exportAdvice(name)}`,
         }))
 
     for (const name of Object.keys(extra)) {
@@ -203,6 +202,20 @@ function entryExports(root, entry, extra, lineOf) {
         }
     }
     return findings
+}
+
+/** What to do about an entry export that is no hook: only an export name can go under `nera-stan.exports`. */
+function exportAdvice(name) {
+    if (isExportName(name)) {
+        return `move "${name}" into a module under src/ and import it from there, ` +
+            `or, if it is public API, name it under "${CONFIG_KEY}.exports" with the reason`
+    }
+    if (name === 'default') {
+        return 'remove the default export, since core calls the hooks by name ' +
+            `("${CONFIG_KEY}.exports" covers named exports only)`
+    }
+    return 're-export by name what is public API and name each under ' +
+        `"${CONFIG_KEY}.exports" with the reason ("${CONFIG_KEY}.exports" takes one export name per key)`
 }
 
 /** The names one top-level statement exports, each with its line. */

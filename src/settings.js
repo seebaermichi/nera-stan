@@ -29,6 +29,21 @@ export const VARIANTS = Object.freeze({
     '.github/dependabot.yml': Object.freeze(['chokidar-major']),
 })
 
+/** What a key under `nera-stan.exports` must be: a JavaScript identifier, the name of one export. */
+const EXPORT_NAME = /^[\p{ID_Start}$_][\p{ID_Continue}$\u200c\u200d]*$/u
+
+/**
+ * Whether `nera-stan.exports` can name an export: a JavaScript identifier other than `default`.
+ * A wildcard re-export (`export * from`), a default export and a string-literal export name are
+ * none, so no setting covers them.
+ *
+ * @param {string} name - An export name, or a key under `nera-stan.exports`.
+ * @returns {boolean} Whether the name may stand under `nera-stan.exports`.
+ */
+export function isExportName(name) {
+    return name !== 'default' && EXPORT_NAME.test(name)
+}
+
 /**
  * Read and validate the `nera-stan` key of a parsed `package.json`. Rule ids under
  * `skip` are checked against the checks' rules by `assertKnownRules`.
@@ -181,7 +196,8 @@ function readConfigless(configless, file) {
 
 /**
  * `nera-stan.exports`: the names a plugin's entry exports beside its hooks, each with the
- * reason it is public API.
+ * reason it is public API. A key is the name of one export, so neither `default` nor the
+ * made-up name of a wildcard re-export can stand there.
  */
 function readExports(extra = {}, file) {
     const where = `${file}: "${CONFIG_KEY}.exports"`
@@ -193,6 +209,18 @@ function readExports(extra = {}, file) {
     }
 
     for (const [name, reason] of Object.entries(extra)) {
+        if (name === 'default') {
+            throw new Error(
+                `${where} names "default", but a plugin entry has no default export ` +
+                '(core calls the hooks by name): remove the entry and export the value by name',
+            )
+        }
+        if (!isExportName(name)) {
+            throw new Error(
+                `${where} names ${JSON.stringify(name)}, which is no export name: a key is the name of one ` +
+                'export (a JavaScript identifier), so a wildcard re-export is listed name by name',
+            )
+        }
         if (typeof reason !== 'string' || reason.trim() === '') {
             throw new Error(`${where} names "${name}" without a reason: give the reason as a non-empty string`)
         }

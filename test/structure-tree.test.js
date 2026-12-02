@@ -156,6 +156,26 @@ describe('structure/plugin-tree', () => {
         expect(findings[3].message).toContain('"* from \'./src/config.js\'"')
     })
 
+    it('points only a named export to the exports setting', async () => {
+        writeRepo(PLUGIN, {
+            'index.js': 'export const VERSION = 1\nexport default {}\nexport * from \'./src/config.js\'\n' +
+                'const a = 1\nexport { a as \'not a name\' }\n',
+        })
+
+        const messages = (await report()).map(({ message }) => message.split('): ')[1])
+
+        expect(messages).toEqual([
+            'move "VERSION" into a module under src/ and import it from there, ' +
+            'or, if it is public API, name it under "nera-stan.exports" with the reason',
+            'remove the default export, since core calls the hooks by name ' +
+            '("nera-stan.exports" covers named exports only)',
+            ...Array(2).fill(
+                're-export by name what is public API and name each under "nera-stan.exports" with the reason ' +
+                '("nera-stan.exports" takes one export name per key)',
+            ),
+        ])
+    })
+
     it('reads the entry from "main"', async () => {
         writeRepo(PLUGIN, {
             ...withPackage(PLUGIN, { main: 'lib/main.js', files: [...PLUGIN['package.json'].files, 'lib'] }),
@@ -285,6 +305,47 @@ describe('structure/plugin-tree', () => {
         expect(findings.map(({ file, line }) => `${file}:${line}`)).toEqual(['config/sitemap.yaml:1', 'index.js:2'])
         expect(findings[1].message).toContain('the entry exports "VERSION"')
         expect(findings[1].message).toContain('name it under "nera-stan.exports" with the reason')
+    })
+
+    it.each([
+        ['the made-up name of a wildcard re-export', '* from \'./src/config.js\'', 'export * from \'./src/config.js\'\n'],
+        ['default', 'default', 'export default {}\n'],
+    ])('refuses %s under exports instead of passing the export', async (_label, name, statement) => {
+        writeRepo(PLUGIN, {
+            ...withPackage(PLUGIN, { 'nera-stan': { exports: { [name]: 'public API' } } }),
+            'index.js': `${PLUGIN['index.js']}${statement}`,
+        })
+
+        await expect(report()).rejects.toThrow(`"nera-stan.exports" names ${JSON.stringify(name)}`)
+    })
+
+    it('reports a wildcard re-export and a default export beside a named exception', async () => {
+        writeRepo(PLUGIN, {
+            ...withPackage(PLUGIN, { 'nera-stan': { exports: { slugify: 'public API since 3.0.0' } } }),
+            'index.js': 'export { slugify } from \'./src/slug.js\'\nexport * from \'./src/config.js\'\n' +
+                'export default {}\n',
+        })
+
+        const findings = await report()
+
+        expect(findings.map(({ file, line }) => `${file}:${line}`)).toEqual(['index.js:2', 'index.js:3'])
+        expect(findings[0].message).toContain('the entry exports "* from \'./src/config.js\'"')
+        expect(findings[1].message).toContain('the entry exports "default"')
+    })
+
+    it('never matches an export that is no export name against the settings it is handed', () => {
+        writeRepo(PLUGIN, {
+            'index.js': `${PLUGIN['index.js']}export * from './src/config.js'\nexport default {}\n`,
+        })
+        const unvalidated = { '* from \'./src/config.js\'': 'api', default: 'api' }
+
+        const { findings } = treeCheck.run({
+            root,
+            pkg: PLUGIN['package.json'],
+            settings: { configless: null, exports: unvalidated },
+        })
+
+        expect(findings.map(({ file, line }) => `${file}:${line}`)).toEqual(['index.js:10', 'index.js:11'])
     })
 
     it('reports a name under exports that the entry does not export, at its line', async () => {
