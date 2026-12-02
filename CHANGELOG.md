@@ -10,12 +10,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 -   The exception key `nera-stan.configless` (a non-empty reason) for a plugin that reads no config file: `structure/plugin-tree` no longer wants `config/<name>.yaml` there and still checks the entry, `src/` and the bin. A `configless` plugin that has the config file is reported.
--   The exception key `nera-stan.exports` (export name → reason) for the public API a plugin's entry exports beside its hooks: `structure/plugin-tree` accepts the named exports and still reports every other one. A name the entry does not export, and a hook named there, is reported.
--   Both replace a `nera-stan.skip` of the whole rule `structure/plugin-tree`. A `configless` or an `exports` name without a reason, and either key in a repo that is no plugin, is exit code 2.
+-   The exception key `nera-stan.exports` (export name → reason) for the public API a plugin's entry exports beside its hooks: `structure/plugin-tree` accepts the named exports and still reports every other one. A key is the name of one export (a JavaScript identifier other than `default`), so a wildcard re-export (`export * from`) and a default export are reported whatever the setting holds. A name the entry does not export, and a hook named there, is reported.
+-   Both replace a `nera-stan.skip` of the whole rule `structure/plugin-tree`. A `configless` or an `exports` name without a reason, a key under `exports` that is no export name (`default`, an empty key, the text of an `export *`), and either key in a repo that is no plugin, is exit code 2.
 
 ### Changed
 
--   The `structure/plugin-tree` messages for a missing `config/<name>.yaml` and for an export that is no hook now name the setting that covers a deliberate case.
+-   The `structure/plugin-tree` messages for a missing `config/<name>.yaml` and for an export that is no hook now name the setting that covers a deliberate case; for a default export and an `export *` the message says that no setting does.
 
 ## [1.2.0] - 2026-11-30
 

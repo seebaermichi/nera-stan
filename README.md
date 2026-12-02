@@ -155,7 +155,7 @@ A repo's exceptions live in one object under the `nera-stan` key of its `package
 | `skip` | rule id → reason | The rule neither reports nor fixes in this repo. The id is written exactly as a report line prints it (`css/color-hex-length`, `structure/plugin-tree`, …); the reason is a non-empty string, so the exception explains itself. |
 | `nested` | a reason | The package lives in a folder of a larger repo, whose root owns the hooks and the GitHub files: the [canonical files](#canonical-files) `.husky/pre-push` and `.github/*` are not wanted here. `.editorconfig`, `vitest.config.js` and every other rule still apply. The reason is a non-empty string. |
 | `configless` | a reason | Plugins only. The plugin reads no config file, so `structure/plugin-tree` wants no `config/<name>.yaml`; the rest of the rule still applies. The reason is a non-empty string. |
-| `exports` | export name → reason | Plugins only. The plugin's entry exports these names beside its hooks, as public API a site or theme imports; `structure/plugin-tree` still reports every other export. Each reason is a non-empty string. |
+| `exports` | export name → reason | Plugins only. The plugin's entry exports these names beside its hooks, as public API a site or theme imports; `structure/plugin-tree` still reports every other export. A key is the name of one export, a JavaScript identifier other than `default`; each reason is a non-empty string. |
 
 A plugin's manifest may also hold the two keys that narrow `structure/plugin-tree` instead of skipping it:
 
@@ -170,7 +170,9 @@ A plugin's manifest may also hold the two keys that narrow `structure/plugin-tre
 
 Both are checked against the repo, so neither outlives its reason: `structure/plugin-tree` reports a `configless` plugin that has a `config/<name>.yaml`, a name under `exports` that the entry does not export, and a hook named there.
 
-Exit code 2 ends the run for any other key, a value of the wrong type, an empty glob, a file without variants, an unknown variant name, a `skip` entry without a reason, a `nested` or `configless` without a reason, an `exports` name without a reason, `configless` or `exports` in a repo that is no plugin, and a `skip` rule id that no check reports. A single deliberate exception in code stays possible with an inline `// eslint-disable-next-line <rule> -- <reason>`, and in CSS with `/* stylelint-disable-next-line <rule> -- <reason> */`.
+A key under `exports` names exactly one export. No key covers a wildcard re-export (`export * from './src/tags.js'`), which would admit every present and future export of that module: re-export by name what is public API and list each name. No key covers a default export either, since a plugin entry has none (core calls the hooks by name), nor an export under a string name (`export { a as 'not a name' }`). The rule reports all three whatever the setting holds.
+
+Exit code 2 ends the run for any other key, a value of the wrong type, an empty glob, a file without variants, an unknown variant name, a `skip` entry without a reason, a `nested` or `configless` without a reason, an `exports` name without a reason, a key under `exports` that is no export name (`default`, an empty key, anything that is no JavaScript identifier), `configless` or `exports` in a repo that is no plugin, and a `skip` rule id that no check reports. A single deliberate exception in code stays possible with an inline `// eslint-disable-next-line <rule> -- <reason>`, and in CSS with `/* stylelint-disable-next-line <rule> -- <reason> */`.
 
 ## Code rules
 
@@ -349,7 +351,7 @@ A file with a tab in its indentation, with a level that is not 2 spaces deeper t
 | `structure/plugin-utils-range` | all | a `@nera-static/plugin-utils` range, in any dependency field, is a caret range of the current major no lower than the one nera-stan depends on | no |
 | `structure/changelog-in-files` | published | `files` ships `CHANGELOG.md` | adds it |
 | `structure/npm-pkg-fix` | published | `bin` paths without a leading `./` and `repository.url` with the `git+` prefix, the forms `npm pkg fix` writes | writes those forms |
-| `structure/plugin-tree` | `plugin` | the entry exports hooks only, plus the names under `nera-stan.exports`; `src/` exists; `config/<name>.yaml` exists and is in `files`, unless the plugin is `nera-stan.configless`; `bin/publish-template.js` exists exactly when `views/` does, and is the only bin, named `nera-<name>` | no |
+| `structure/plugin-tree` | `plugin` | the entry exports hooks only, plus the names under `nera-stan.exports` (never a default export or `export *`); `src/` exists; `config/<name>.yaml` exists and is in `files`, unless the plugin is `nera-stan.configless`; `bin/publish-template.js` exists exactly when `views/` does, and is the only bin, named `nera-<name>` | no |
 | `structure/theme-tree` | `theme` | `views/layouts/layout.pug`; the seams `head-extra`, `scripts-extra`, `footer-extra` and `nav-main` under `views/partials/`; a `nera.generator` range; every `@font-face` url a file under `assets/fonts/<theme>/`, with a licence file there | no |
 | `structure/starter-tree` | `starter` | `nera.starter.label` and `description`; `files` lists only what `nera new` copies (`pages`, `config`, `theme`, `assets`, `plugins`, `.neraignore`), `CHANGELOG.md` and `!…` exclusions inside them; the README's last H2 is `## First steps`; no file is a byte copy of an installed plugin's `views/` file | no |
 | `structure/readme-badges` | published, not `site` | the Test badge and the npm badge, one per line, directly under the `# title` | no |
