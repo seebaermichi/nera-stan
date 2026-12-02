@@ -10,6 +10,7 @@ import { kindOf } from '../kind.js'
 import { headings } from '../markdown.js'
 import { entryFile, isDirectory, isPublished, normalize, publishedPatterns } from '../repo-files.js'
 import { HOOKS } from '../rules/hook-shape.js'
+import { CONFIG_KEY } from '../settings.js'
 import { STRUCTURE_PREFIX, keyLines } from './package.js'
 
 /** The rule ids the tree check reports, one per repo kind. */
@@ -74,13 +75,14 @@ export const treeCheck = Object.freeze({
     /**
      * Check the repo's tree for its kind.
      *
-     * @param {{ root: string, pkg: object }} context
+     * @param {{ root: string, pkg: object,
+     *     settings: { configless: string | null, exports: Record<string, string> } }} context
      * @returns {{ findings: { file: string, line: number, rule: string, message: string,
      *     fixable: boolean }[] }}
      */
-    run({ root, pkg }) {
+    run({ root, pkg, settings }) {
         const check = TREES[kindOf(pkg)]
-        const findings = check ? check(root, pkg, packageLines(root)) : []
+        const findings = check ? check(root, pkg, packageLines(root), settings) : []
         return { findings: findings.map((finding) => ({ ...finding, fixable: false })) }
     },
 })
@@ -90,12 +92,14 @@ const TREES = Object.freeze({ plugin: pluginTree, theme: themeTree, starter: sta
 /**
  * `structure/plugin-tree`: the entry exports hooks only, `src/` exists, `config/<name>.yaml`
  * exists and is published, `bin/publish-template.js` exists iff `views/` does and is the
- * only bin, named `nera-<name>`.
+ * only bin, named `nera-<name>`. Two settings narrow it and are reported once they no longer
+ * hold: `nera-stan.configless` (no config file) and `nera-stan.exports` (entry exports beside
+ * the hooks).
  */
-function pluginTree(root, pkg, lineOf) {
+function pluginTree(root, pkg, lineOf, settings) {
     const rule = TREE_RULES.plugin
     const name = pkg.name.slice(PLUGIN_PREFIX.length)
-    const findings = [...entryExports(root, entryFile(pkg), rule)]
+    const findings = [...entryExports(root, entryFile(pkg), settings.exports, lineOf)]
 
     if (!isDirectory(root, 'src')) {
         findings.push({
@@ -107,29 +111,55 @@ function pluginTree(root, pkg, lineOf) {
         })
     }
 
+    findings.push(...pluginConfig(root, pkg, name, lineOf, settings.configless !== null))
+    findings.push(...pluginBins(root, pkg, name, lineOf, settings.configless !== null))
+    return findings
+}
+
+/** The config file part: `config/<name>.yaml` exists and is published, or neither with `configless`. */
+function pluginConfig(root, pkg, name, lineOf, configless) {
+    const rule = TREE_RULES.plugin
     const config = `config/${name}.yaml`
-    if (!existsSync(path.join(root, config))) {
-        findings.push({
+    const exists = existsSync(path.join(root, config))
+
+    if (configless) {
+        return exists
+            ? [{
+                file: 'package.json',
+                line: lineOf(CONFIG_KEY, 'configless'),
+                rule,
+                message: `"${CONFIG_KEY}.configless" says the plugin has no config file, but "${config}" exists: ` +
+                    'remove the setting, or the file if the plugin reads none',
+            }]
+            : []
+    }
+    if (!exists) {
+        return [{
             file: config,
             line: 1,
             rule,
             message: `"${config}" is missing: ship every config key with its default (or commented) there, ` +
-                'since nera add copies it into the site',
-        })
-    } else if (!isPublished(publishedPatterns(pkg), config)) {
-        findings.push({
+                'since nera add copies it into the site; a plugin that reads no config file says so ' +
+                `under "${CONFIG_KEY}.configless" with the reason`,
+        }]
+    }
+    if (!isPublished(publishedPatterns(pkg), config)) {
+        return [{
             file: 'package.json',
             line: lineOf('files'),
             rule,
             message: `"files" does not ship "${config}": add "config" to "files"`,
-        })
+        }]
     }
-
-    findings.push(...pluginBins(root, pkg, name, lineOf))
-    return findings
+    return []
 }
 
-function entryExports(root, entry, rule) {
+/**
+ * The entry part: every export is a hook or named under `nera-stan.exports`, and every name
+ * there is an export of the entry that is no hook.
+ */
+function entryExports(root, entry, extra, lineOf) {
+    const rule = TREE_RULES.plugin
     const file = path.join(root, entry)
     if (!existsSync(file)) {
         return [{
@@ -147,15 +177,32 @@ function entryExports(root, entry, rule) {
         // The code check reports the parse error.
         return []
     }
-    return ast.body.flatMap(exportedNames)
-        .filter(({ name }) => !HOOKS.includes(name))
+    const exported = ast.body.flatMap(exportedNames)
+    const findings = exported
+        .filter(({ name }) => !HOOKS.includes(name) && !Object.hasOwn(extra, name))
         .map(({ name, line }) => ({
             file: entry,
             line,
             rule,
             message: `the entry exports "${name}", but a plugin entry exports only its hooks ` +
-                `(${HOOKS.join(', ')}): move "${name}" into a module under src/ and import it from there`,
+                `(${HOOKS.join(', ')}): move "${name}" into a module under src/ and import it from there, ` +
+                `or, if it is public API, name it under "${CONFIG_KEY}.exports" with the reason`,
         }))
+
+    for (const name of Object.keys(extra)) {
+        const stale = HOOKS.includes(name)
+            ? 'which is a hook and needs no exception'
+            : `but the entry "${entry}" does not export it`
+        if (HOOKS.includes(name) || !exported.some((item) => item.name === name)) {
+            findings.push({
+                file: 'package.json',
+                line: lineOf(CONFIG_KEY, 'exports', name),
+                rule,
+                message: `"${CONFIG_KEY}.exports" names "${name}", ${stale}: remove the entry`,
+            })
+        }
+    }
+    return findings
 }
 
 /** The names one top-level statement exports, each with its line. */
@@ -205,7 +252,7 @@ function boundNames(pattern) {
     }
 }
 
-function pluginBins(root, pkg, name, lineOf) {
+function pluginBins(root, pkg, name, lineOf, configless) {
     const rule = TREE_RULES.plugin
     const binName = `nera-${name}`
     const hasViews = isDirectory(root, 'views')
@@ -238,7 +285,7 @@ function pluginBins(root, pkg, name, lineOf) {
         const allowed = hasViews
             ? `the only bin is { "${binName}": "${PUBLISH_TEMPLATE}" }`
             : 'a plugin without views/ has no bin'
-        const why = target === PUBLISH_TEMPLATE
+        const why = target === PUBLISH_TEMPLATE || configless
             ? ''
             : ` (nera add copies config/${name}.yaml itself, so no other script is needed)`
         findings.push({

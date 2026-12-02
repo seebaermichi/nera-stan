@@ -2,11 +2,16 @@ import path from 'node:path'
 
 import { isPlainObject } from '@nera-static/plugin-utils/values'
 
+import { kindOf } from './kind.js'
+
 /** The package.json key that holds a repo's exceptions (D4). */
 export const CONFIG_KEY = 'nera-stan'
 
 /** The keys the `nera-stan` object may hold. */
-export const SETTINGS_KEYS = Object.freeze(['ignores', 'variants', 'skip', 'nested'])
+export const SETTINGS_KEYS = Object.freeze(['ignores', 'variants', 'skip', 'nested', 'configless', 'exports'])
+
+/** The keys that change what `structure/plugin-tree` wants, so only a plugin repo may set them. */
+const PLUGIN_KEYS = Object.freeze(['configless', 'exports'])
 
 /**
  * The named variants of the canonical files, as `{ <canonical file>: [<variant>, ...] }`:
@@ -31,8 +36,12 @@ export const VARIANTS = Object.freeze({
  * @param {object} pkg - The repo's parsed `package.json`.
  * @param {string} root - The repo's root directory, for the error messages.
  * @returns {{ ignores: string[], variants: Record<string, string>, skip: Record<string, string>,
- *     nested: string | null }} `nested` is the reason the package lives inside a larger repo, or `null`.
- * @throws {Error} When the key is not an object, holds an unknown key, or one of its values is invalid.
+ *     nested: string | null, configless: string | null, exports: Record<string, string> }}
+ *     `nested` is the reason the package lives inside a larger repo, or `null`; `configless` the
+ *     reason the plugin has no config file, or `null`; `exports` the entry exports a plugin has
+ *     beside its hooks, each with its reason.
+ * @throws {Error} When the key is not an object, holds an unknown key, a key only a plugin may
+ *     set, or one of its values is invalid.
  */
 export function readSettings(pkg, root) {
     const file = path.join(root, 'package.json')
@@ -49,11 +58,21 @@ export function readSettings(pkg, root) {
         )
     }
 
+    const misplaced = kindOf(pkg) === 'plugin' ? [] : PLUGIN_KEYS.filter((key) => own[key] !== undefined)
+    if (misplaced.length > 0) {
+        throw new Error(
+            `${file}: "${CONFIG_KEY}" allows ${quoteList(misplaced)} only in a plugin repo, ` +
+            `and this is a ${kindOf(pkg)}: remove ${misplaced.length > 1 ? 'them' : 'it'}`,
+        )
+    }
+
     return {
         ignores: readIgnores(own.ignores, file),
         variants: readVariants(own.variants, file),
         skip: readSkip(own.skip, file),
         nested: readNested(own.nested, file),
+        configless: readConfigless(own.configless, file),
+        exports: readExports(own.exports, file),
     }
 }
 
@@ -141,6 +160,44 @@ function readNested(nested, file) {
         )
     }
     return nested
+}
+
+/**
+ * `nera-stan.configless`: why the plugin has no config file, so `structure/plugin-tree` wants
+ * no `config/<name>.yaml`. Absent is `null`.
+ */
+function readConfigless(configless, file) {
+    if (configless === undefined) {
+        return null
+    }
+    if (typeof configless !== 'string' || configless.trim() === '') {
+        throw new Error(
+            `${file}: "${CONFIG_KEY}.configless" must give the reason as a non-empty string, ` +
+            'e.g. "stacks are set up in frontmatter only, so there is no config file to ship"',
+        )
+    }
+    return configless
+}
+
+/**
+ * `nera-stan.exports`: the names a plugin's entry exports beside its hooks, each with the
+ * reason it is public API.
+ */
+function readExports(extra = {}, file) {
+    const where = `${file}: "${CONFIG_KEY}.exports"`
+    if (!isPlainObject(extra)) {
+        throw new Error(
+            `${where} must be an object of export name → reason, ` +
+            'e.g. { "slugifyTag": "<why the entry exports it beside the hooks>" }',
+        )
+    }
+
+    for (const [name, reason] of Object.entries(extra)) {
+        if (typeof reason !== 'string' || reason.trim() === '') {
+            throw new Error(`${where} names "${name}" without a reason: give the reason as a non-empty string`)
+        }
+    }
+    return { ...extra }
 }
 
 function invalidIgnores(file) {

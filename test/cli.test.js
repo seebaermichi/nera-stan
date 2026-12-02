@@ -246,7 +246,7 @@ describe('check runner', () => {
         expect(seen).toEqual([{
             root,
             pkg: { name: 'x', 'nera-stan': { ignores: ['demo/'] } },
-            settings: { ignores: ['demo/'], variants: {}, skip: {}, nested: null },
+            settings: { ignores: ['demo/'], variants: {}, skip: {}, nested: null, configless: null, exports: {} },
             fix: true,
         }])
     })
@@ -279,7 +279,26 @@ describe('check runner', () => {
         writePackage({ name: 'x', 'nera-stan': { ignore: ['demo/'] } })
         const result = stan([root])
         expect(result.stderr)
-            .toContain('"nera-stan" allows only the keys "ignores", "variants", "skip", "nested", not "ignore"')
+            .toContain('"nera-stan" allows only the keys "ignores", "variants", "skip", "nested", ' +
+                '"configless", "exports", not "ignore"')
+        expect(result.status).toBe(2)
+    })
+
+    it.each([
+        ['configless without a reason', { configless: true }, /"nera-stan\.configless" must give the reason/],
+        ['an export without a reason', { exports: { helper: '' } }, /"nera-stan\.exports" names "helper" without a reason/],
+    ])('exits 2 on %s', (_label, settings, message) => {
+        writePackage({ name: '@nera-static/plugin-fixture', 'nera-stan': settings })
+        const result = stan([root])
+        expect(result.stderr).toMatch(message)
+        expect(result.stdout).toBe('')
+        expect(result.status).toBe(2)
+    })
+
+    it('exits 2 on a plugin setting in a repo that is no plugin', () => {
+        writePackage({ name: 'x', 'nera-stan': { configless: 'no config' } })
+        const result = stan([root])
+        expect(result.stderr).toContain('"nera-stan" allows "configless" only in a plugin repo, and this is a tool')
         expect(result.status).toBe(2)
     })
 })

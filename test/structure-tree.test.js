@@ -213,6 +213,105 @@ describe('structure/plugin-tree', () => {
         expect(await report()).toEqual([])
     })
 
+    it('reports a missing config file and names the configless setting', async () => {
+        writeRepo(PLUGIN, { 'config/sitemap.yaml': null })
+
+        expect((await report())[0].message).toContain('says so under "nera-stan.configless" with the reason')
+    })
+
+    it('passes a plugin without a config file under configless', async () => {
+        writeRepo(PLUGIN, {
+            ...withPackage(PLUGIN, {
+                files: ['bin', 'index.js', 'src', 'views', 'CHANGELOG.md'],
+                'nera-stan': { configless: 'set up in frontmatter only' },
+            }),
+            'config/sitemap.yaml': null,
+        })
+
+        expect(await report()).toEqual([])
+    })
+
+    it('still checks the entry, src/ and the bin under configless', async () => {
+        writeRepo(PLUGIN, {
+            ...withPackage(PLUGIN, {
+                bin: { 'nera-sitemap-config': 'bin/publish-config.js' },
+                'nera-stan': { configless: 'set up in frontmatter only' },
+            }),
+            'index.js': 'export const helper = 1\n',
+            'config/sitemap.yaml': null,
+            'src/config.js': null,
+        })
+
+        const findings = await report()
+
+        expect(findings.map(({ file, line }) => `${file}:${line}`)).toEqual([
+            'index.js:1', 'package.json:4', 'package.json:5', 'src:1',
+        ])
+        expect(findings[1].message).toContain('"bin" lacks { "nera-sitemap": "bin/publish-template.js" }')
+        expect(findings[2].message).toContain('the bin "nera-sitemap-config" → "bin/publish-config.js" is not allowed')
+        expect(findings[2].message).not.toContain('nera add copies')
+    })
+
+    it('reports a config file that exists under configless, at the setting', async () => {
+        writeRepo(PLUGIN, withPackage(PLUGIN, { 'nera-stan': { configless: 'set up in frontmatter only' } }))
+
+        const findings = await report()
+
+        expect(findings.map(({ file, line }) => `${file}:${line}`)).toEqual(['package.json:16'])
+        expect(findings[0].message).toBe(
+            '"nera-stan.configless" says the plugin has no config file, but "config/sitemap.yaml" exists: ' +
+            'remove the setting, or the file if the plugin reads none',
+        )
+    })
+
+    it('passes an entry export named under exports', async () => {
+        writeRepo(PLUGIN, {
+            ...withPackage(PLUGIN, { 'nera-stan': { exports: { slugify: 'public API since 3.0.0' } } }),
+            'index.js': `export { slugify } from './src/config.js'\n${PLUGIN['index.js']}`,
+        })
+
+        expect(await report()).toEqual([])
+    })
+
+    it('still reports every other export and the rest of the rule under exports', async () => {
+        writeRepo(PLUGIN, {
+            ...withPackage(PLUGIN, { 'nera-stan': { exports: { slugify: 'public API since 3.0.0' } } }),
+            'index.js': 'export { slugify } from \'./src/slug.js\'\nexport const VERSION = 1\n',
+            'config/sitemap.yaml': null,
+        })
+
+        const findings = await report()
+
+        expect(findings.map(({ file, line }) => `${file}:${line}`)).toEqual(['config/sitemap.yaml:1', 'index.js:2'])
+        expect(findings[1].message).toContain('the entry exports "VERSION"')
+        expect(findings[1].message).toContain('name it under "nera-stan.exports" with the reason')
+    })
+
+    it('reports a name under exports that the entry does not export, at its line', async () => {
+        writeRepo(PLUGIN, withPackage(PLUGIN, {
+            'nera-stan': { exports: { slugify: 'public API since 3.0.0', getAppData: 'the hook' } },
+        }))
+
+        const findings = await report()
+
+        expect(findings.map(({ file, line }) => `${file}:${line}`)).toEqual(['package.json:17', 'package.json:18'])
+        expect(findings[0].message).toBe(
+            '"nera-stan.exports" names "slugify", but the entry "index.js" does not export it: remove the entry',
+        )
+        expect(findings[1].message).toBe(
+            '"nera-stan.exports" names "getAppData", which is a hook and needs no exception: remove the entry',
+        )
+    })
+
+    it('leaves the names under exports alone when the entry does not parse', async () => {
+        writeRepo(PLUGIN, {
+            ...withPackage(PLUGIN, { 'nera-stan': { exports: { slugify: 'public API since 3.0.0' } } }),
+            'index.js': 'export function (\n',
+        })
+
+        expect(await report()).toEqual([])
+    })
+
     it('reports views/ without the publish-template script and bin', async () => {
         writeRepo(PLUGIN, { ...withPackage(PLUGIN, { bin: undefined }), 'bin/publish-template.js': null })
 

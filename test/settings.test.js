@@ -10,6 +10,10 @@ function settingsOf(own) {
     return readSettings({ name: 'x', [CONFIG_KEY]: own }, ROOT)
 }
 
+function pluginSettingsOf(own) {
+    return readSettings({ name: '@nera-static/plugin-x', [CONFIG_KEY]: own }, ROOT)
+}
+
 function thrownBy(fn) {
     try {
         fn()
@@ -21,7 +25,14 @@ function thrownBy(fn) {
 
 describe('readSettings', () => {
     it('returns empty settings without a nera-stan key', () => {
-        expect(readSettings({ name: 'x' }, ROOT)).toEqual({ ignores: [], variants: {}, skip: {}, nested: null })
+        expect(readSettings({ name: 'x' }, ROOT)).toEqual({
+            ignores: [],
+            variants: {},
+            skip: {},
+            nested: null,
+            configless: null,
+            exports: {},
+        })
     })
 
     it('returns the ignores and the skip reasons', () => {
@@ -31,6 +42,8 @@ describe('readSettings', () => {
             variants: {},
             skip: { 'no-var': 'generated code' },
             nested: null,
+            configless: null,
+            exports: {},
         })
     })
 
@@ -40,7 +53,7 @@ describe('readSettings', () => {
             '.github/workflows/publish.yml': ['image-cache', 'desktop-release', 'validate-templates'],
             '.github/dependabot.yml': ['chokidar-major'],
         })
-        expect(SETTINGS_KEYS).toEqual(['ignores', 'variants', 'skip', 'nested'])
+        expect(SETTINGS_KEYS).toEqual(['ignores', 'variants', 'skip', 'nested', 'configless', 'exports'])
     })
 
     it('returns a named variant', () => {
@@ -69,7 +82,7 @@ describe('readSettings', () => {
     it('rejects an unknown key and names the allowed ones', () => {
         expect(thrownBy(() => settingsOf({ ignore: [], skips: {} })).message).toBe(
             `${FILE}: "nera-stan" allows only the keys "ignores", "variants", "skip", "nested", ` +
-            'not "ignore", "skips": rename or remove them',
+            '"configless", "exports", not "ignore", "skips": rename or remove them',
         )
     })
 
@@ -86,6 +99,61 @@ describe('readSettings', () => {
         expect(thrownBy(() => settingsOf({ nested })).message).toBe(
             `${FILE}: "nera-stan.nested" must give the reason as a non-empty string, ` +
             'e.g. "the file service of the nera-pro repo, whose CI and hooks cover it"',
+        )
+    })
+
+    it('returns the reason a plugin has no config file', () => {
+        expect(pluginSettingsOf({ configless: 'set up in frontmatter only' }).configless)
+            .toBe('set up in frontmatter only')
+    })
+
+    it.each([
+        ['an empty reason', ''],
+        ['a blank reason', '  '],
+        ['true instead of a reason', true],
+    ])('rejects configless with %s', (_label, configless) => {
+        expect(thrownBy(() => pluginSettingsOf({ configless })).message).toBe(
+            `${FILE}: "nera-stan.configless" must give the reason as a non-empty string, ` +
+            'e.g. "stacks are set up in frontmatter only, so there is no config file to ship"',
+        )
+    })
+
+    it('returns the entry exports beside the hooks with their reasons', () => {
+        expect(pluginSettingsOf({ exports: { slugifyTag: 'public API since 3.0.0' } }).exports)
+            .toEqual({ slugifyTag: 'public API since 3.0.0' })
+    })
+
+    it.each([
+        ['a list', ['slugifyTag']],
+        ['a string', 'slugifyTag'],
+        ['null', null],
+    ])('rejects exports that are %s', (_label, exports) => {
+        expect(thrownBy(() => pluginSettingsOf({ exports })).message).toBe(
+            `${FILE}: "nera-stan.exports" must be an object of export name → reason, ` +
+            'e.g. { "slugifyTag": "<why the entry exports it beside the hooks>" }',
+        )
+    })
+
+    it.each([
+        ['an empty reason', ''],
+        ['a blank reason', '  '],
+        ['a reason that is no string', true],
+    ])('rejects an export with %s', (_label, reason) => {
+        expect(thrownBy(() => pluginSettingsOf({ exports: { slugifyTag: reason } })).message).toBe(
+            `${FILE}: "nera-stan.exports" names "slugifyTag" without a reason: give the reason as a non-empty string`,
+        )
+    })
+
+    it('rejects configless and exports in a repo that is no plugin', () => {
+        expect(thrownBy(() => settingsOf({ configless: 'no config', exports: { helper: 'public' } })).message).toBe(
+            `${FILE}: "nera-stan" allows "configless", "exports" only in a plugin repo, ` +
+            'and this is a tool: remove them',
+        )
+        expect(thrownBy(() => readSettings({
+            name: '@nera-static/theme-x',
+            [CONFIG_KEY]: { exports: {} },
+        }, ROOT)).message).toBe(
+            `${FILE}: "nera-stan" allows "exports" only in a plugin repo, and this is a theme: remove it`,
         )
     })
 
