@@ -1,3 +1,3 @@
-import nera from './src/index.js'
+import nera from '@nera-static/stan'
 
 export default [...nera]
