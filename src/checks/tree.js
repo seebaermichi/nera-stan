@@ -12,6 +12,7 @@ import { entryFile, isDirectory, isPublished, normalize, publishedPatterns } fro
 import { HOOKS } from '../rules/hook-shape.js'
 import { CONFIG_KEY, isExportName } from '../settings.js'
 import { STRUCTURE_PREFIX, keyLines } from './package.js'
+import { VARIANTS_DIR, declaresVariants, starterVariants } from './starter-variants.js'
 
 /** The rule ids the tree check reports, one per repo kind. */
 export const TREE_RULES = Object.freeze({
@@ -440,7 +441,9 @@ function fontTarget(cssFile, url) {
 /**
  * `structure/starter-tree`: `nera.starter.label` and `description`, `files` with only what
  * `nera new` copies, a README whose last H2 is `## First steps`, and no file byte-identical
- * to an installed plugin's `views/` file.
+ * to an installed plugin's `views/` file. A starter that declares `nera.starter.variants`
+ * also ships `variants`, and its manifest and `variants/<id>/` folders are checked the same
+ * way (`starter-variants.js`).
  */
 function starterTree(root, pkg, lineOf) {
     const rule = TREE_RULES.starter
@@ -459,13 +462,30 @@ function starterTree(root, pkg, lineOf) {
         }
     }
 
-    findings.push(...starterFiles(pkg, lineOf), ...firstSteps(root), ...copiedPluginFiles(root))
+    const declared = declaresVariants(starter)
+    const variants = starterVariants(root, starter, pkg.dependencies, lineOf, { rule, entries: STARTER_ENTRIES })
+    const variantRoots = variants.folders.map((id) => `${VARIANTS_DIR}/${id}`)
+    const readmes = variantRoots.map((folder) => `${folder}/${README}`)
+        .filter((file) => existsSync(path.join(root, file)))
+    const entries = [
+        ...STARTER_ENTRIES,
+        ...variantRoots.flatMap((folder) => STARTER_ENTRIES.map((entry) => `${folder}/${entry}`)),
+    ]
+
+    findings.push(
+        ...starterFiles(pkg, lineOf, declared),
+        ...firstSteps(root, README),
+        ...variants.findings,
+        ...readmes.flatMap((file) => firstSteps(root, file)),
+        ...copiedPluginFiles(root, entries),
+    )
     return findings
 }
 
-function starterFiles(pkg, lineOf) {
+function starterFiles(pkg, lineOf, declared) {
     const rule = TREE_RULES.starter
-    const allowed = [...STARTER_ENTRIES, CHANGELOG]
+    const folders = [...STARTER_ENTRIES, ...(declared ? [VARIANTS_DIR] : [])]
+    const allowed = [...folders, CHANGELOG]
     if (!Array.isArray(pkg.files)) {
         return [{
             file: 'package.json',
@@ -475,34 +495,59 @@ function starterFiles(pkg, lineOf) {
         }]
     }
 
-    return pkg.files.filter((entry) => {
+    const targets = pkg.files.map((entry) => {
         if (typeof entry !== 'string') {
-            return true
+            return { entry, negated: false, target: null }
         }
         const negated = entry.startsWith('!')
-        const target = normalize(negated ? entry.slice(1) : entry).replace(/\/$/, '')
+        return { entry, negated, target: normalize(negated ? entry.slice(1) : entry).replace(/\/$/, '') }
+    })
+    const findings = targets.filter(({ negated, target }) => {
+        if (target === null) {
+            return true
+        }
         if (negated) {
-            return !STARTER_ENTRIES.some((folder) => target.startsWith(`${folder}/`))
+            return !folders.some((folder) => target.startsWith(`${folder}/`))
         }
         return !allowed.includes(target)
-    }).map((entry) => ({
+    }).map(({ entry, target }) => ({
         file: 'package.json',
         line: lineOf('files'),
         rule,
-        message: `"files" lists ${JSON.stringify(entry)}, which nera new does not copy: list only ` +
-            `${allowed.join(', ')}, and "!…" exclusions inside them`,
+        message: !declared && isVariantPath(target)
+            ? `"files" lists ${JSON.stringify(entry)}, but the starter declares no "nera.starter.variants": ` +
+                'declare the variants there, or remove the entry'
+            : `"files" lists ${JSON.stringify(entry)}, which nera new does not copy: list only ` +
+                `${allowed.join(', ')}, and "!…" exclusions inside them`,
     }))
+
+    if (declared && !targets.some(({ negated, target }) => !negated && target === VARIANTS_DIR)) {
+        findings.push({
+            file: 'package.json',
+            line: lineOf('files'),
+            rule,
+            message: `"files" lacks "${VARIANTS_DIR}", so npm ships none of the variants declared under ` +
+                `"nera.starter.variants": add "${VARIANTS_DIR}" to "files"`,
+        })
+    }
+    return findings
 }
 
-function firstSteps(root) {
+/** Whether a `files` target (`null` for an entry that is no string) is `variants` or inside it. */
+function isVariantPath(target) {
+    return target === VARIANTS_DIR || target?.startsWith(`${VARIANTS_DIR}/`)
+}
+
+/** The `readme` (the starter's or a variant's) ends in `## First steps`; only the starter's must exist. */
+function firstSteps(root, readme) {
     const rule = TREE_RULES.starter
-    const file = path.join(root, README)
+    const file = path.join(root, readme)
     if (!existsSync(file)) {
         return [{
-            file: README,
+            file: readme,
             line: 1,
             rule,
-            message: `"${README}" is missing: nera new prints its last section, "${FIRST_STEPS}"`,
+            message: `"${readme}" is missing: nera new prints its last section, "${FIRST_STEPS}"`,
         }]
     }
 
@@ -514,7 +559,7 @@ function firstSteps(root) {
         return []
     }
     return [{
-        file: README,
+        file: readme,
         line: last?.line ?? 1,
         rule,
         message: last
@@ -524,13 +569,13 @@ function firstSteps(root) {
     }]
 }
 
-/** Files under the copied entries whose bytes equal a file under an installed plugin's `views/`. */
-function copiedPluginFiles(root) {
+/** Files under the copied `entries` whose bytes equal a file under an installed plugin's `views/`. */
+function copiedPluginFiles(root, entries) {
     const views = pluginViewHashes(root)
     if (views.size === 0) {
         return []
     }
-    return STARTER_ENTRIES.flatMap((entry) => filesUnder(root, entry))
+    return entries.flatMap((entry) => filesUnder(root, entry))
         .map((file) => ({ file, source: views.get(hashOf(path.join(root, file))) }))
         .filter(({ source }) => source !== undefined)
         .map(({ file, source }) => ({

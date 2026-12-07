@@ -582,3 +582,203 @@ describe('structure/starter-tree', () => {
         expect(await report()).toEqual([])
     })
 })
+
+/** A starter with two variants that passes every part of `structure/starter-tree`. */
+const VARIANT_STARTER = Object.freeze({
+    'package.json': {
+        name: '@nera-static/starter-business',
+        type: 'module',
+        files: ['config', 'pages', 'variants', '!variants/werkbank/theme/*.json', 'CHANGELOG.md'],
+        dependencies: { '@nera-static/theme-business': '^2.0.0', '@nera-static/theme-werkbank': '^1.0.0' },
+        nera: {
+            starter: {
+                label: 'Business',
+                description: 'A business site.',
+                default: 'plain',
+                variants: [
+                    { id: 'plain', label: 'Plain', dependencies: ['@nera-static/theme-business'] },
+                    {
+                        id: 'werkbank',
+                        label: 'Werkbank',
+                        description: 'For trades.',
+                        dependencies: ['@nera-static/theme-werkbank'],
+                    },
+                ],
+            },
+        },
+    },
+    'README.md': '# Starter\n\n## First steps\n\nEdit pages/.\n',
+    'pages/index.md': '---\nlayout: pages/home.pug\n---\n',
+    'variants/plain/config/app.yaml': 'name: Plain\n',
+    'variants/werkbank/config/app.yaml': 'name: Werkbank\n',
+    'variants/werkbank/README.md': '# Werkbank\n\n## Usage\n\nRead.\n\n## First steps\n\nEdit.\n',
+    'node_modules/@nera-static/plugin-search/views/search.js': 'export const search = 1\n',
+})
+
+/** The variant starter's `package.json` with `nera.starter` changed key by key. */
+function withStarter(changes) {
+    const pkg = VARIANT_STARTER['package.json']
+    return { 'package.json': { ...pkg, nera: { starter: { ...pkg.nera.starter, ...changes } } } }
+}
+
+/** The variant starter's variant list with the variant at `index` changed key by key. */
+function withVariant(index, changes) {
+    const variants = VARIANT_STARTER['package.json'].nera.starter.variants
+        .map((variant, at) => (at === index ? { ...variant, ...changes } : variant))
+    return withStarter({ variants })
+}
+
+async function messages() {
+    return (await report()).map(({ file, message }) => `${file}: ${message}`)
+}
+
+describe('structure/starter-tree with variants', () => {
+    it('passes a starter with two consistent variants', async () => {
+        writeRepo(VARIANT_STARTER)
+
+        expect(await report()).toEqual([])
+    })
+
+    it('reports a folder under variants/ that no variant declares, once', async () => {
+        writeRepo(VARIANT_STARTER, { 'variants/tresen/config/app.yaml': 'name: Tresen\n' })
+
+        const found = await messages()
+
+        expect(found).toHaveLength(1)
+        expect(found[0]).toContain('variants/tresen: the folder "variants/tresen" belongs to no variant')
+    })
+
+    it('reports a file directly under variants/', async () => {
+        writeRepo(VARIANT_STARTER, { 'variants/notes.txt': 'notes\n' })
+
+        expect(await messages()).toEqual([
+            expect.stringContaining('variants/notes.txt: "variants/notes.txt" is not a folder'),
+        ])
+    })
+
+    it('reports a declared variant without its folder, once and at "variants"', async () => {
+        writeRepo(VARIANT_STARTER, { 'variants/plain/config/app.yaml': null })
+
+        const findings = await report()
+
+        expect(findings).toHaveLength(1)
+        expect(findings[0]).toMatchObject({ file: 'package.json', line: 20 })
+        expect(findings[0].message).toContain('the variant "plain" has no folder "variants/plain/"')
+    })
+
+    it('reports a default that names no declared variant, and a missing default', async () => {
+        writeRepo(VARIANT_STARTER, withStarter({ default: 'tresen' }))
+
+        const findings = await report()
+
+        expect(findings).toHaveLength(1)
+        expect(findings[0]).toMatchObject({ file: 'package.json', line: 19 })
+        expect(findings[0].message).toContain('"nera.starter.default" names "tresen", which is no declared variant')
+
+        writeRepo(VARIANT_STARTER, withStarter({ default: undefined }))
+        expect(await messages()).toEqual([expect.stringContaining('"nera.starter.default" is missing')])
+    })
+
+    it('reports a variant dependency missing from "dependencies"', async () => {
+        writeRepo(VARIANT_STARTER, withVariant(1, { dependencies: ['@nera-static/theme-werkbank', 'left-pad'] }))
+
+        expect(await messages()).toEqual([expect.stringContaining(
+            'the variant "werkbank" names "left-pad", which is not in the package\'s "dependencies"',
+        )])
+    })
+
+    it('reports an entry inside a variant folder that nera new does not copy', async () => {
+        writeRepo(VARIANT_STARTER, { 'variants/werkbank/test/site.md': 'test\n' })
+
+        expect(await messages()).toEqual([expect.stringContaining(
+            'variants/werkbank/test: nera new does not copy "test" from a variant',
+        )])
+    })
+
+    it('reports a malformed id once, not also its folder as undeclared', async () => {
+        writeRepo(VARIANT_STARTER, {
+            ...withVariant(1, { id: 'werk_bank' }),
+            'variants/werkbank/config/app.yaml': null,
+            'variants/werkbank/README.md': null,
+            'variants/werk_bank/config/app.yaml': 'name: Werkbank\n',
+        })
+
+        expect(await messages()).toEqual([
+            expect.stringContaining('"nera.starter.variants[1]".id is "werk_bank", but a variant id is lowercase'),
+        ])
+    })
+
+    it('reports a duplicate id and a missing label', async () => {
+        writeRepo(VARIANT_STARTER, withStarter({
+            variants: [
+                { id: 'plain', label: 'Plain' },
+                { id: 'werkbank', label: ' ' },
+                { id: 'plain', label: 'Plain again' },
+            ],
+        }))
+
+        expect(await messages()).toEqual([
+            expect.stringContaining('the variant "werkbank" needs a "label"'),
+            expect.stringContaining('the variant id "plain" is declared twice'),
+        ])
+    })
+
+    it('reports a manifest that is no list, once and without reading variants/', async () => {
+        writeRepo(VARIANT_STARTER, withStarter({ variants: {} }))
+
+        expect(await messages()).toEqual([
+            expect.stringContaining('"nera.starter.variants" must be a non-empty list'),
+        ])
+    })
+
+    it('reports a default without variants', async () => {
+        writeRepo(STARTER, withPackage(STARTER, {
+            nera: { starter: { ...STARTER['package.json'].nera.starter, default: 'plain' } },
+        }))
+
+        expect(await messages()).toEqual([expect.stringContaining(
+            '"nera.starter.default" names a variant, but there is no "nera.starter.variants"',
+        )])
+    })
+
+    it('reports "variants" missing from "files"', async () => {
+        writeRepo(VARIANT_STARTER, withPackage(VARIANT_STARTER, { files: ['config', 'pages', 'CHANGELOG.md'] }))
+
+        expect(await messages()).toEqual([expect.stringContaining('"files" lacks "variants"')])
+    })
+
+    it('reports "variants" in "files" without a declaration, naming the declaration', async () => {
+        writeRepo(STARTER, withPackage(STARTER, { files: [...STARTER['package.json'].files, 'variants'] }))
+
+        expect(await messages()).toEqual([expect.stringContaining(
+            '"files" lists "variants", but the starter declares no "nera.starter.variants"',
+        )])
+    })
+
+    it('reads nothing under variants/ without a declaration', async () => {
+        writeRepo(STARTER, {
+            'variants/plain/README.md': '# Plain\n',
+            'variants/plain/test/x.md': 'x\n',
+            'variants/plain/theme/search.js': 'export const search = 1\n',
+        })
+
+        expect(await report()).toEqual([])
+    })
+
+    it('reports a variant README whose last H2 is not "## First steps"', async () => {
+        writeRepo(VARIANT_STARTER, { 'variants/werkbank/README.md': '# Werkbank\n\n## First steps\n\n## License\n' })
+
+        const findings = await report()
+
+        expect(findings.map(({ file, line }) => `${file}:${line}`)).toEqual(['variants/werkbank/README.md:5'])
+        expect(findings[0].message).toContain('the last H2 is "## License", but it must be "## First steps"')
+    })
+
+    it('reports a plugin-view copy inside a variant folder', async () => {
+        writeRepo(VARIANT_STARTER, { 'variants/plain/theme/assets/search.js': 'export const search = 1\n' })
+
+        expect(await messages()).toEqual([expect.stringContaining(
+            'variants/plain/theme/assets/search.js: the file is a copy of @nera-static/plugin-search/views/search.js',
+        )])
+    })
+})
