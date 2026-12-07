@@ -1,6 +1,6 @@
 {
     "name": "@nera-static/stan",
-    "version": "1.3.0",
+    "version": "1.4.0",
     "description": "The handwriting check of a Nera repo: code with the Nera rules, CSS, Pug and structure, one report format, one exit code.",
     "type": "module",
     "exports": {

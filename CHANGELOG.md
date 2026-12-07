@@ -5,6 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.4.0] - 2026-12-07
+
+### Added
+
+-   `structure/starter-tree` checks a starter that declares variants under `nera.starter.variants` (understood by `@nera-static/nera` 1.33.0 and later): the manifest and `nera.starter.default`, rule for rule as `nera new` checks them but reporting every problem; `variants` in `files`; one folder under `variants/` per declared id and nothing else; inside `variants/<id>/` only what `nera new` copies and an optional `README.md` ending in `## First steps`; and the byte-copy check against installed plugin views under each variant too. A starter without `nera.starter.variants` is checked as before, except that a `nera.starter.default` there is reported; no existing starter declares either, so none gets a new finding.
+
+### Changed
+
+-   For a starter that declares no variants, the finding for `variants` in `files` now names the `nera.starter.variants` declaration as the way to allow it.
+
 ## [1.3.0] - 2026-12-02
 
 ### Added

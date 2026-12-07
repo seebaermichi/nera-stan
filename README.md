@@ -353,7 +353,7 @@ A file with a tab in its indentation, with a level that is not 2 spaces deeper t
 | `structure/npm-pkg-fix` | published | `bin` paths without a leading `./` and `repository.url` with the `git+` prefix, the forms `npm pkg fix` writes | writes those forms |
 | `structure/plugin-tree` | `plugin` | the entry exports hooks only, plus the names under `nera-stan.exports` (never a default export or `export *`); `src/` exists; `config/<name>.yaml` exists and is in `files`, unless the plugin is `nera-stan.configless`; `bin/publish-template.js` exists exactly when `views/` does, and is the only bin, named `nera-<name>` | no |
 | `structure/theme-tree` | `theme` | `views/layouts/layout.pug`; the seams `head-extra`, `scripts-extra`, `footer-extra` and `nav-main` under `views/partials/`; a `nera.generator` range; every `@font-face` url a file under `assets/fonts/<theme>/`, with a licence file there | no |
-| `structure/starter-tree` | `starter` | `nera.starter.label` and `description`; `files` lists only what `nera new` copies (`pages`, `config`, `theme`, `assets`, `plugins`, `.neraignore`), `CHANGELOG.md` and `!…` exclusions inside them; the README's last H2 is `## First steps`; no file is a byte copy of an installed plugin's `views/` file | no |
+| `structure/starter-tree` | `starter` | `nera.starter.label` and `description`; `files` lists only what `nera new` copies (`pages`, `config`, `theme`, `assets`, `plugins`, `.neraignore`), `CHANGELOG.md` and `!…` exclusions inside them; the README's last H2 is `## First steps`; no file is a byte copy of an installed plugin's `views/` file; a starter that declares `nera.starter.variants` also ships `variants` and is checked as under [Starter variants](#starter-variants) | no |
 | `structure/readme-badges` | published, not `site` | the Test badge and the npm badge, one per line, directly under the `# title` | no |
 | `structure/readme-outline` | `plugin`, `theme`, `starter` | the README's H2 sections in the kind's order, spelled as listed (emoji included), each once | no |
 | `structure/changelog-format` | all but `site` | Keep a Changelog: `# Changelog`, version headings `## [x.y.z] - YYYY-MM-DD` or `## [Unreleased]`, the groups Added, Changed, Deprecated, Removed, Fixed, Security and `### Migration from vX.x`, list items written `-   ` (dash plus three spaces). A missing CHANGELOG counts only in a published package. | no |
@@ -369,6 +369,34 @@ The README outlines per kind:
 -   **plugin:** ✨ Features, 🚀 Installation, 🧩 Usage, ⚙️ Configuration, then any feature sections (plain headings without emoji), 🛠️ Template Publishing and 🎨 Styling (exactly when the plugin ships `views/`), 📊 Generated Output, the optional ⚠️ Warnings and Known limitations, 🧩 Compatibility, 🧪 Development, 🤝 Contributing, 📦 License
 -   **theme:** Installation, Page types, the optional Business facts: `app.business` (the contract of the business themes), Seams: where plugin output goes, the optional What a post may contain, External links in a new tab and Search, Configuration: `config/theme.yaml`, Translations, Overriding the theme, What your site must do, the optional Switching between the blog themes, Accessibility and privacy, Versioning, Development, License
 -   **starter:** Usage, What you get, then any other sections, Requirements, License, and last First steps
+
+### Starter variants
+
+A starter may carry several sites, one per look, as **variants** (`@nera-static/nera` ≥ 1.33.0 asks which one, or takes `nera new --variant <id>`). The shared files stay at the root; each variant's own files lie under `variants/<id>/` and are laid over the shared ones. The variants are declared in `package.json`:
+
+```json
+"nera": {
+    "starter": {
+        "label": "Business site",
+        "description": "…",
+        "variants": [
+            { "id": "werkbank", "label": "Werkbank", "description": "…", "dependencies": ["@nera-static/theme-werkbank"] },
+            { "id": "tresen", "label": "Tresen" }
+        ],
+        "default": "werkbank"
+    }
+}
+```
+
+This is not the `nera-stan.variants` key, which names a variant of a canonical file (see [Variants](#variants)). Once `nera.starter.variants` is set, `structure/starter-tree` checks, one finding per defect:
+
+-   the manifest, rule for rule as `nera new` does: a non-empty list of mappings, each `id` lowercase letters, digits and dashes and declared once, a non-empty `label`, a `description` that is text when present, `dependencies` a list of package names that each stand in the top-level `dependencies` (the range comes from there); `default` present and naming a declared variant;
+-   `files` lists `variants`, since npm would otherwise ship none of them;
+-   `variants/` holds one folder per declared id and nothing else, and every declared id has its folder;
+-   a variant folder holds only what `nera new` copies (`pages`, `config`, `theme`, `assets`, `plugins`, `.neraignore`) and an optional `README.md`, whose last H2 is `## First steps` like the starter's;
+-   no file under a variant's copied entries is a byte copy of an installed plugin's `views/` file.
+
+A starter without `nera.starter.variants` is checked as before; there, `variants` in `files` and a `nera.starter.default` are findings.
 
 ### Canonical files
 
