@@ -313,6 +313,18 @@ describe('variants', () => {
         expect((await report({ fix: true })).lines).toEqual([])
         expect(read(TEST_YML)).toBe(canonical('variants/validate-templates/github/workflows/test.yml'))
     })
+
+    it('fixes a Dependabot config to the plugin-floors variant, which leaves out plugin minors and majors', async () => {
+        const file = '.github/dependabot.yml'
+        repo({ ...PLUGIN, 'nera-stan': { variants: { [file]: 'plugin-floors' } } })
+        expect((await report()).lines).toEqual([`${file}:11 structure/canonical-file`])
+        expect((await report({ fix: true })).lines).toEqual([])
+        expect(read(file)).toBe(canonical('variants/plugin-floors/github/dependabot.yml'))
+        expect(read(file)).toContain([
+            '          - dependency-name: \'@nera-static/plugin-*\'',
+            '            update-types: [\'version-update:semver-minor\', \'version-update:semver-major\']',
+        ].join('\n'))
+    })
 })
 
 describe('vitest.config.js', () => {

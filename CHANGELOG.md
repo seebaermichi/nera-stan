@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.5.0] - 2026-12-24
+
+### Added
+
+-   The variant `plugin-floors` of `.github/dependabot.yml`, for a theme that styles plugins: Dependabot no longer proposes minors and majors of `@nera-static/plugin-*`. The theme is tested at the minors of its peer floors with copies of the plugins' templates in its fixture, so such a pull request could only fail; patches are still proposed. A repo that does not name the variant is checked as before.
+
 ## [1.4.0] - 2026-12-07
 
 ### Added

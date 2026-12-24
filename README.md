@@ -434,6 +434,7 @@ A few repos differ from a canonical file for a reason. Each such difference is a
 | `.github/workflows/publish.yml` | `desktop-release` | `@nera-static/mcp`'s desktop extension release job |
 | `.github/workflows/publish.yml` | `validate-templates` | as above |
 | `.github/dependabot.yml` | `chokidar-major` | `@nera-static/nera`'s Dependabot ignore of chokidar majors |
+| `.github/dependabot.yml` | `plugin-floors` | a theme that styles plugins: Dependabot leaves out minors and majors of `@nera-static/plugin-*`, since the theme is tested at its peer floors; patches still come |
 
 The variant copies ship under `canonical/variants/<variant>/`. A line of a variant may hold an **open part**, written `{{any}}`, that matches any text in its place, such as the cache step's name, its `path:` before `.nera-cache` and the files its `key:` hashes. `--fix` does not write a variant with open parts: copy it from `node_modules/@nera-static/stan/canonical/variants/<variant>/` and fill them in by hand.
 

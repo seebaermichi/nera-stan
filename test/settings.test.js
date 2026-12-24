@@ -51,7 +51,7 @@ describe('readSettings', () => {
         expect(VARIANTS).toEqual({
             '.github/workflows/test.yml': ['image-cache', 'windows-smoke', 'dist-check', 'validate-templates'],
             '.github/workflows/publish.yml': ['image-cache', 'desktop-release', 'validate-templates'],
-            '.github/dependabot.yml': ['chokidar-major'],
+            '.github/dependabot.yml': ['chokidar-major', 'plugin-floors'],
         })
         expect(SETTINGS_KEYS).toEqual(['ignores', 'variants', 'skip', 'nested', 'configless', 'exports'])
     })
@@ -63,7 +63,8 @@ describe('readSettings', () => {
 
     it('rejects a variant name the file does not have', () => {
         expect(thrownBy(() => settingsOf({ variants: { '.github/dependabot.yml': 'image-cache' } })).message).toBe(
-            `${FILE}: "nera-stan.variants" sets ".github/dependabot.yml" to "image-cache": use one of "chokidar-major"`,
+            `${FILE}: "nera-stan.variants" sets ".github/dependabot.yml" to "image-cache": ` +
+            'use one of "chokidar-major", "plugin-floors"',
         )
     })
 

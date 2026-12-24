@@ -21,12 +21,13 @@ const PLUGIN_KEYS = Object.freeze(['configless', 'exports'])
  * their starters); `windows-smoke`, `desktop-release`: nera-mcp's Windows job and release
  * job; `dist-check`: highlightjs-pug's stale-`dist/` check; `validate-templates`:
  * theme-example, which compiles its templates instead of linting and testing;
- * `chokidar-major`: nera-cli's Dependabot ignore of chokidar majors.
+ * `chokidar-major`: nera-cli's Dependabot ignore of chokidar majors; `plugin-floors`: a
+ * theme's Dependabot ignore of plugin minors and majors, which its peer floors hold back.
  */
 export const VARIANTS = Object.freeze({
     '.github/workflows/test.yml': Object.freeze(['image-cache', 'windows-smoke', 'dist-check', 'validate-templates']),
     '.github/workflows/publish.yml': Object.freeze(['image-cache', 'desktop-release', 'validate-templates']),
-    '.github/dependabot.yml': Object.freeze(['chokidar-major']),
+    '.github/dependabot.yml': Object.freeze(['chokidar-major', 'plugin-floors']),
 })
 
 /** What a key under `nera-stan.exports` must be: a JavaScript identifier, the name of one export. */
