@@ -42,7 +42,6 @@ export const TASTE_RULES = Object.freeze([
     'alpha-value-notation',
     'color-function-alias-notation',
     'color-function-notation',
-    'declaration-block-single-line-max-declarations',
     'media-feature-range-notation',
     'no-descending-specificity',
     'number-max-precision',

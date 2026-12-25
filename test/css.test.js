@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import stylelint from 'stylelint'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import { isBemClass } from '../src/bem.js'
@@ -169,6 +170,32 @@ describe('the shipped rule set', () => {
         write('assets/a.css', css('.box', 'color: rgba(0, 0, 0, 0.5);'))
         const config = createStylelintConfig({ pkg: { name: '@nera-static/plugin-consent' } })
         expect(TASTE_RULES.every((rule) => config.rules[rule] === null)).toBe(true)
+        expect((await report()).lines).toEqual([])
+    })
+
+    // stylelint reports a rule it does not know in every CSS file, even when the config sets it to `null`.
+    it('names only taste rules the installed stylelint knows', () => {
+        const known = Object.keys(stylelint.rules)
+        expect(TASTE_RULES.filter((rule) => !known.includes(rule))).toEqual([])
+    })
+
+    it.each([
+        ['at-charset-rule-no-invalid', `${css('.box')}\n@charset "utf-8";\n`, 5],
+        ['selector-no-deprecated', css('.box::shadow'), 1],
+        ['selector-no-invalid', css('.box::before .box__item'), 1],
+        ['selector-no-unmatchable', css('.box:is(::before)'), 1],
+        ['value-no-invalid', css('.box', 'width: 10px);'), 2],
+    ])('reports %s', async (rule, content, line) => {
+        write('assets/a.css', content)
+        expect((await report()).lines).toEqual([`assets/a.css:${line} css/${rule}`])
+    })
+
+    it('passes the valid forms of what those five rules report', async () => {
+        write('assets/a.css', [
+            '@charset "utf-8";\n',
+            css('.box:not(.box--open)::before', "content: '';"),
+            css('.box:has(> .box__item)', 'width: calc(100% - 10px);'),
+        ].join('\n'))
         expect((await report()).lines).toEqual([])
     })
 
