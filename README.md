@@ -431,7 +431,7 @@ A few repos differ from a canonical file for a reason. Each such difference is a
 | `.github/workflows/test.yml` | `dist-check` | `@nera-static/highlightjs-pug`'s check that the committed `dist/` is current |
 | `.github/workflows/test.yml` | `validate-templates` | `@nera-static/theme-example`, which compiles its templates instead of linting and testing |
 | `.github/workflows/publish.yml` | `image-cache` | as above |
-| `.github/workflows/publish.yml` | `desktop-release` | `@nera-static/mcp`'s desktop extension release job |
+| `.github/workflows/publish.yml` | `desktop-release` | `@nera-static/mcp`'s desktop extension release job and the job that deploys its hosted server |
 | `.github/workflows/publish.yml` | `validate-templates` | as above |
 | `.github/dependabot.yml` | `chokidar-major` | `@nera-static/nera`'s Dependabot ignore of chokidar majors |
 | `.github/dependabot.yml` | `plugin-floors` | a theme that styles plugins: Dependabot leaves out minors and majors of `@nera-static/plugin-*`, since the theme is tested at its peer floors; patches still come |
