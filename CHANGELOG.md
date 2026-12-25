@@ -5,6 +5,20 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.6.0] - 2026-12-25
+
+### Changed
+
+-   The CSS check runs on stylelint 18, `stylelint-config-standard` 41 and `@stylistic/stylelint-plugin` 6 (before: 17, 40 and 5). Every Nera repo passes without a change to its CSS.
+-   Five rules of the new standard config are on: `css/at-charset-rule-no-invalid`, `css/selector-no-deprecated`, `css/selector-no-invalid`, `css/selector-no-unmatchable` and `css/value-no-invalid`. They report errors, such as a selector that can never match or a value the browser cannot parse.
+-   `css/declaration-property-value-no-unknown` now looks through custom properties: with `--theme-gap: red`, `top: var(--theme-gap)` is reported. A value that cannot be parsed and a sum such as `calc(1px + 2)` are now reported as `css/value-no-invalid` instead, so a `nera-stan.skip` entry or a `stylelint-disable` comment for the old rule no longer covers them.
+-   nera-stan needs Node.js `^22.22.2 || ^24.15.0 || >=26.0.0` (before: `^22.13.0 || >=24`), the range stylelint 18 declares.
+-   `structure/engines` allows `>=22.12.0` or `^22.22.2 || ^24.15.0 || >=26.0.0`. The second value replaces `^22.13.0 || >=24`, which is now reported.
+
+### Removed
+
+-   The rule id `css/declaration-block-single-line-max-declarations`: stylelint 18 removed the rule, which nera-stan had always switched off. A `nera-stan.skip` entry naming it is now exit code 2; delete the entry.
+
 ## [1.5.0] - 2026-12-24
 
 ### Added

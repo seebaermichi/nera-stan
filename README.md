@@ -309,11 +309,11 @@ import { makeSite } from '@nera-static/test-utils'
 
 Every `*.css` file is checked with stylelint and one shipped configuration:
 
--   `stylelint-config-standard`
+-   `stylelint-config-standard`. Since nera-stan 1.6.0 (stylelint 18) this includes `at-charset-rule-no-invalid`, `selector-no-deprecated`, `selector-no-invalid`, `selector-no-unmatchable` and `value-no-invalid`. They stay on because they report errors, not matters of taste.
 -   `@stylistic/stylelint-plugin`: `@stylistic/indentation` 4, `@stylistic/string-quotes` single, `@stylistic/no-eol-whitespace` and `@stylistic/no-missing-end-of-source-newline`
 -   `selector-class-pattern`: every class is BEM, `block__element--modifier` in lower case with words joined by `-` (`tag-cloud__item--active`). The classes highlight.js writes (`hljs-<scope>`, and sub-scopes such as `class_`) are allowed too, so CSS that styles highlighted code may use them. The same pattern checks the class literals in Pug.
 -   `custom-property-pattern`, in plugins and themes only: a plugin's custom properties start with `--theme-` or its own `--nera-<name>-` (`@nera-static/plugin-consent` → `--nera-consent-*`). A theme's start with `--theme-`, its own name (`@nera-static/theme-stack` → `--stack-*`) or any plugin's `--nera-`, since a theme styles plugin output through them. Other kinds have no prefix rule.
--   Switched off as matters of taste, or because their results cannot be trusted: `alpha-value-notation`, `color-function-alias-notation`, `color-function-notation`, `declaration-block-single-line-max-declarations`, `media-feature-range-notation`, `no-descending-specificity` (false positives on component CSS), `number-max-precision` and `property-no-vendor-prefix` (its fix drops `-webkit-` prefixes Safari still needs)
+-   Switched off as matters of taste, or because their results cannot be trusted: `alpha-value-notation`, `color-function-alias-notation`, `color-function-notation`, `media-feature-range-notation`, `no-descending-specificity` (false positives on component CSS), `number-max-precision` and `property-no-vendor-prefix` (its fix drops `-webkit-` prefixes Safari still needs)
 -   `reportNeedlessDisables` and `reportDescriptionlessDisables`: a `stylelint-disable` comment that disables nothing is `css/needless-disable`, one without a reason after ` -- ` is `css/descriptionless-disable`
 
 Every finding's rule id is the stylelint rule with the `css/` prefix. A repo's own stylelint config and `.stylelintignore` are not read. `--fix` applies stylelint's own fixes.
@@ -347,7 +347,7 @@ A file with a tab in its indentation, with a level that is not 2 spaces deeper t
 | Rule | Kinds | Checks | `--fix` |
 |---|---|---|---|
 | `structure/package-key-order` | all | the top-level keys of `package.json` in the order `name`, `version`, `private`, `description`, `main`, `type`, `exports`, `bin`, `scripts`, `files`, `keywords`, `author`, `license`, `repository`, `bugs`, `homepage`, `publishConfig`, `sideEffects`, `engines`, `nera`, `peerDependencies`, `dependencies`, `optionalDependencies`, `devDependencies`, then any other key in its own order | reorders, keeping the file's indent and line endings; never writes a `package.json` that is a symlink out of the repo |
-| `structure/engines` | all | `engines.node` is `>=22.12.0`, or `^22.13.0 \|\| >=24` where a dependency needs Node 22.13 | no |
+| `structure/engines` | all | `engines.node` is `>=22.12.0`, or `^22.22.2 \|\| ^24.15.0 \|\| >=26.0.0` where a dependency needs more than Node 22.12 | no |
 | `structure/plugin-utils-range` | all | a `@nera-static/plugin-utils` range, in any dependency field, is a caret range of the current major no lower than the one nera-stan depends on | no |
 | `structure/changelog-in-files` | published | `files` ships `CHANGELOG.md` | adds it |
 | `structure/npm-pkg-fix` | published | `bin` paths without a leading `./` and `repository.url` with the `git+` prefix, the forms `npm pkg fix` writes | writes those forms |
@@ -468,7 +468,7 @@ The package also exports `detectKind(root)`, `kindOf(pkg)`, `KINDS`, `ALWAYS_IGN
 
 ## 🧩 Compatibility
 
-Node.js `^22.13.0 || >=24`, the range ESLint 10, stylelint 17 and their plugins declare. ESLint, `@eslint/js`, `globals`, `@stylistic/eslint-plugin`, `eslint-plugin-n`, `@eslint-community/eslint-plugin-eslint-comments` and `espree`, stylelint, `stylelint-config-standard` and `@stylistic/stylelint-plugin`, and `pug-lexer` and `pug-parser` come with the package. `@nera-static/plugin-utils` is a dependency for the helper names and the range `structure/plugin-utils-range` asks for.
+Node.js `^22.22.2 || ^24.15.0 || >=26.0.0`, the range stylelint 18 and `stylelint-config-standard` declare; ESLint 10 and the plugins need no more than that. ESLint, `@eslint/js`, `globals`, `@stylistic/eslint-plugin`, `eslint-plugin-n`, `@eslint-community/eslint-plugin-eslint-comments` and `espree`, stylelint, `stylelint-config-standard` and `@stylistic/stylelint-plugin`, and `pug-lexer` and `pug-parser` come with the package. `@nera-static/plugin-utils` is a dependency for the helper names and the range `structure/plugin-utils-range` asks for.
 
 The rule ids, the report format, the exit codes, the flags, the repo kinds, the `nera-stan` keys with their allowed values, the canonical files and their variants, and the exported ESLint and stylelint configs are the public contract. A new rule or a stricter option fails consumers' CI, so it ships as a minor only when the whole fleet is already green under it, otherwise as a major.
 
