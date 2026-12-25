@@ -228,10 +228,17 @@ describe('structure/engines', () => {
             file: 'package.json',
             line: lineOf('node'),
             rule: PACKAGE_RULES.engines,
-            message: '"engines.node" is "^20.19.0 || >=22.0.0": set it to ">=22.12.0" or "^22.13.0 || >=24" ' +
-                '(the second only where a dependency needs Node 22.13)',
+            message: '"engines.node" is "^20.19.0 || >=22.0.0": set it to ">=22.12.0" or ' +
+                '"^22.22.2 || ^24.15.0 || >=26.0.0" (the second only where a dependency needs more than Node 22.12)',
         }])
         expect(fixable).toBe(0)
+    })
+
+    it('reports the floor of stylelint 17, which is no longer allowed', async () => {
+        manifest({ ...CLEAN, engines: { node: '^22.13.0 || >=24' } })
+        const { findings } = await report()
+        expect(findings.map(({ line, rule, message }) => [line, rule, message.split(':')[0]]))
+            .toEqual([[lineOf('node'), PACKAGE_RULES.engines, '"engines.node" is "^22.13.0 || >=24"']])
     })
 
     it('reports a missing engines.node at line 1, also for a private package', async () => {

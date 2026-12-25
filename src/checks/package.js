@@ -55,8 +55,8 @@ export const KEY_ORDER = Object.freeze([
     'devDependencies',
 ])
 
-/** The allowed `engines.node` values: the core floor, and the floor ESLint 10 and stylelint 17 need. */
-export const ENGINES = Object.freeze(['>=22.12.0', '^22.13.0 || >=24'])
+/** The allowed `engines.node` values: the core floor, and the floor stylelint 18 declares. */
+export const ENGINES = Object.freeze(['>=22.12.0', '^22.22.2 || ^24.15.0 || >=26.0.0'])
 
 /** The fields that can name a `@nera-static/plugin-utils` range. */
 const DEPENDENCY_FIELDS = Object.freeze(['dependencies', 'peerDependencies', 'optionalDependencies', 'devDependencies'])
@@ -179,7 +179,7 @@ function engines(pkg, lineOf) {
     return [{
         line: lineOf('engines', 'node'),
         rule: PACKAGE_RULES.engines,
-        message: `${problem}: set it to ${allowed} (the second only where a dependency needs Node 22.13)`,
+        message: `${problem}: set it to ${allowed} (the second only where a dependency needs more than Node 22.12)`,
         fixable: false,
     }]
 }

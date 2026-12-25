@@ -15,7 +15,8 @@ jobs:
             matrix:
                 # Node 20 reached end of life on 2026-04-30, and the dev
                 # toolchain (vitest 5) needs Node 22.12 or later, so CI tests
-                # 22 and 24. `engines` declares `^22.13.0 || >=24` to match.
+                # 22 and 24. `engines` declares the range stylelint 18 needs:
+                # `^22.22.2 || ^24.15.0 || >=26.0.0`.
                 node-version: [22, 24]
 
         steps:

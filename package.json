@@ -48,7 +48,7 @@
     },
     "sideEffects": false,
     "engines": {
-        "node": "^22.13.0 || >=24"
+        "node": "^22.22.2 || ^24.15.0 || >=26.0.0"
     },
     "dependencies": {
         "@eslint-community/eslint-plugin-eslint-comments": "^4.8.1",
